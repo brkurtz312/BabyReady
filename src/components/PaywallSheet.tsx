@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { appStoreUrl } from '../config/env';
+import { appStoreUrl, playStoreUrl } from '../config/env';
 
 import type { FullClassAccess } from '../hooks/useFullClassAccess';
 
@@ -10,7 +10,8 @@ import type { FullClassAccess } from '../hooks/useFullClassAccess';
  *
  * The price shown is the store's own `priceString`, never a number written
  * here. If the store hasn't sent one, the button shows no price at all.
- * On the web, where nothing can be bought, it points to the app instead.
+ * On the web, where nothing can be bought, it points to the App Store and
+ * Google Play pages, whichever are set.
  */
 
 const colors = {
@@ -20,6 +21,14 @@ const colors = {
   line: '#D4D1CA',
   lagoon: '#01696F',
 };
+
+/** Where the web sends learners to buy: whichever stores the app is live in. */
+const storeLinks = [
+  appStoreUrl ? { url: appStoreUrl, device: 'iPhone', label: 'Get the iPhone app', testID: 'button-get-app' } : null,
+  playStoreUrl
+    ? { url: playStoreUrl, device: 'Android', label: 'Get the Android app', testID: 'button-get-android-app' }
+    : null,
+].filter((link): link is NonNullable<typeof link> => link !== null);
 
 type Step = 'offer' | 'working' | 'unlocked' | 'error' | 'nothing-to-restore';
 
@@ -63,29 +72,30 @@ export function PaywallSheet({ visible, access, onClose }: PaywallSheetProps) {
                 Unlock the full class in the BabyReady app
               </Text>
               <Text style={styles.body}>
-                This lesson is part of the full class, a one-time purchase in the BabyReady iPhone app
-                {appStoreUrl ? '.' : ', coming soon to the App Store.'} The free lessons, including every lesson on
-                when to get urgent help, stay open here.
+                This lesson is part of the full class, a one-time purchase in the BabyReady app
+                {storeLinks.length > 0 ? ` for ${storeLinks.map((l) => l.device).join(' and ')}.` : ', coming soon to the App Store.'}{' '}
+                The free lessons, including every lesson on when to get urgent help, stay open here.
               </Text>
               <View style={styles.buttons}>
-                {appStoreUrl ? (
+                {storeLinks.map((link) => (
                   <Pressable
                     accessibilityRole="link"
-                    onPress={() => void Linking.openURL(appStoreUrl).catch(() => undefined)}
+                    key={link.testID}
+                    onPress={() => void Linking.openURL(link.url).catch(() => undefined)}
                     style={styles.primaryButton}
-                    testID="button-get-app"
+                    testID={link.testID}
                   >
-                    <Text style={styles.primaryButtonText}>Get the iPhone app</Text>
+                    <Text style={styles.primaryButtonText}>{link.label}</Text>
                   </Pressable>
-                ) : null}
+                ))}
                 <Pressable
                   accessibilityRole="button"
                   onPress={close}
-                  style={appStoreUrl ? styles.secondaryButton : styles.primaryButton}
+                  style={storeLinks.length > 0 ? styles.secondaryButton : styles.primaryButton}
                   testID="button-close-paywall"
                 >
-                  <Text style={appStoreUrl ? styles.secondaryButtonText : styles.primaryButtonText}>
-                    {appStoreUrl ? 'Not now' : 'OK'}
+                  <Text style={storeLinks.length > 0 ? styles.secondaryButtonText : styles.primaryButtonText}>
+                    {storeLinks.length > 0 ? 'Not now' : 'OK'}
                   </Text>
                 </Pressable>
               </View>

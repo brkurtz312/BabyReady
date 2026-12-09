@@ -46,6 +46,8 @@ export const firebaseEmulatorConfig = {
 export const paywallEnabled = booleanValue(process.env.EXPO_PUBLIC_ENABLE_PAYWALL);
 /** The App Store page, once the app is live; the web points there to unlock the full class. */
 export const appStoreUrl = value(process.env.EXPO_PUBLIC_APP_STORE_URL);
+/** The Google Play page, once the Android app is live; shown beside the App Store link on the web. */
+export const playStoreUrl = value(process.env.EXPO_PUBLIC_PLAY_STORE_URL);
 export const revenueCatKeys = {
   ios: value(process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY),
   android: value(process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY),

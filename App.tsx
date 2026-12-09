@@ -4,12 +4,12 @@ import {
   Alert,
   Linking,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   BabyReadyAuthProvider,
@@ -38,9 +38,11 @@ const PRIVACY_POLICY_URL = 'https://brk-services.com/privacy-policy-babyready.ht
 
 export default function App() {
   return (
-    <BabyReadyAuthProvider>
-      <BabyReadyApp />
-    </BabyReadyAuthProvider>
+    <SafeAreaProvider>
+      <BabyReadyAuthProvider>
+        <BabyReadyApp />
+      </BabyReadyAuthProvider>
+    </SafeAreaProvider>
   );
 }
 

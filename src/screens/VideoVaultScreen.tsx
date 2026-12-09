@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Linking, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { courses } from '../content/lessons';
 import { RECOMMENDED_VIDEOS, VIDEO_LIBRARY, videoLinkHint, videoLinkWhere } from '../content/videoLibrary';
