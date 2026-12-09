@@ -160,7 +160,7 @@ Before the first store build:
    Without it, an Android build can't sell the class, so it leaves every lesson open rather than lock lessons behind a purchase nobody can make (`src/hooks/useFullClassAccess.ts`).
 4. **Upload key for submits:** give EAS a Google service account with release access (`npx eas-cli credentials`). Google requires the very first upload to be done by hand in Play Console.
 
-Build and test:
+Build and test (both profiles read the Firebase settings from the EAS `production` environment, so a preview build saves to the real project):
 
 ```bash
 npx eas-cli build --platform android --profile preview      # APK to install directly
