@@ -143,6 +143,32 @@ npm run deploy:production
 
 The script checks the environment, exports the static Expo web app to `dist`, and deploys Firebase Hosting plus Firestore rules and indexes to the project named by `FIREBASE_PROJECT_ID`. The production alias is `babyready-8bfd6`.
 
+## Android
+
+The same Expo app builds for Android (package `com.brkservices.babyready`, home-screen name "BabyReady VE" from `plugins/withAndroidAppLabel.js`). Android draws edge to edge, so screens use `SafeAreaView` from `react-native-safe-area-context` under the `SafeAreaProvider` in `App.tsx`; React Native's own `SafeAreaView` only pads on iOS.
+
+Before the first store build:
+
+1. **Google Play Console:** create the app, finish the store listing, content rating, data safety form (anonymous Firebase auth, reflections in Firestore, optional voice questions), and set the account deletion link to `https://babyready-ve.com/delete-account`.
+2. **Product:** create a one-time in-app product for the full class, then add it in RevenueCat to the `full_class` entitlement and the default offering's first package. Google Play sets the price; the app only shows `priceString`.
+3. **RevenueCat Android key:** add the Play app in RevenueCat and set its public `goog_...` key as an EAS environment variable for production builds:
+
+   ```bash
+   npx eas-cli env:create --environment production --name EXPO_PUBLIC_REVENUECAT_ANDROID_KEY --value goog_... --visibility plaintext
+   ```
+
+   Without it, an Android build can't sell the class, so it leaves every lesson open rather than lock lessons behind a purchase nobody can make (`src/hooks/useFullClassAccess.ts`).
+4. **Upload key for submits:** give EAS a Google service account with release access (`npx eas-cli credentials`). Google requires the very first upload to be done by hand in Play Console.
+
+Build and test:
+
+```bash
+npx eas-cli build --platform android --profile preview      # APK to install directly
+npx eas-cli build --platform android --profile production --auto-submit   # AAB to the internal testing track, as a draft
+```
+
+Test a purchase from the internal track with a license-tester account. Once the Play listing is live, set the repository variable `EXPO_PUBLIC_PLAY_STORE_URL` so the web paywall links to it beside the App Store.
+
 ## Project layout
 
 ```text

@@ -5,13 +5,13 @@ import {
   Image,
   Linking,
   Pressable,
-  SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AskQuestionSheet } from '../components/AskQuestionSheet';
 import { animationFor } from '../components/LessonAnimations';

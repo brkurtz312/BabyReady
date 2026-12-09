@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { paywallEnabled } from '../config/env';
 import { isLessonLocked } from '../lib/access';
@@ -18,6 +19,11 @@ import {
  */
 export function useFullClassAccess() {
   const canBuy = paywallEnabled && purchasesAvailable();
+  // On a phone, lessons lock only when this build can actually sell the full
+  // class. A store build missing its RevenueCat key (an Android build before
+  // the goog_ key is set, say) would otherwise lock lessons behind a purchase
+  // nobody can make. The web always locks and points to the app stores.
+  const locksLessons = paywallEnabled && (Platform.OS === 'web' || canBuy);
   const [unlocked, setUnlocked] = useState(false);
   const [priceString, setPriceString] = useState<string | null>(null);
 
@@ -32,8 +38,8 @@ export function useFullClassAccess() {
   }, [canBuy]);
 
   const isLocked = useCallback(
-    (courseId: string, lessonId: string) => isLessonLocked(courseId, lessonId, { paywallEnabled, unlocked }),
-    [unlocked],
+    (courseId: string, lessonId: string) => isLessonLocked(courseId, lessonId, { paywallEnabled: locksLessons, unlocked }),
+    [locksLessons, unlocked],
   );
 
   const buy = useCallback(async (): Promise<PurchaseResult> => {
