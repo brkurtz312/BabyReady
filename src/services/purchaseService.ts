@@ -88,7 +88,14 @@ export async function buyFullClass(): Promise<PurchaseResult> {
     const { customerInfo } = await Purchases.purchasePackage(pkg);
     return hasFullClass(customerInfo) ? 'purchased' : 'failed';
   } catch (error) {
-    if ((error as { userCancelled?: boolean } | null)?.userCancelled) return 'cancelled';
+    const err = error as { userCancelled?: boolean; code?: string } | null;
+    if (err?.userCancelled) return 'cancelled';
+    // The store says this account already owns the class (bought on another
+    // device, before a reinstall, or through a promo code): restore it rather
+    // than report a failed purchase.
+    if (err?.code === Purchases.PURCHASES_ERROR_CODE.PRODUCT_ALREADY_PURCHASED_ERROR) {
+      return (await restoreFullClass()) ? 'purchased' : 'failed';
+    }
     return 'failed';
   }
 }
