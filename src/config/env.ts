@@ -52,3 +52,17 @@ export const revenueCatKeys = {
   ios: value(process.env.EXPO_PUBLIC_REVENUECAT_IOS_KEY),
   android: value(process.env.EXPO_PUBLIC_REVENUECAT_ANDROID_KEY),
 };
+
+/**
+ * Google sign-in. Public OAuth client IDs from the Firebase project's Google Cloud
+ * console (APIs & Services → Credentials), safe to ship in the app:
+ * - EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: the "Web client (auto created by Google Service)".
+ *   Firebase checks Google's ID token against it, so Android and iOS both need it.
+ * - EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: the iOS client for com.brkservices.babyready.
+ *   app.config.js also turns it into the URL scheme Google's iOS sign-in returns to.
+ * Without them, the Google button stays hidden and email and Apple still work.
+ */
+export const googleClientIds = {
+  web: value(process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID),
+  ios: value(process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID),
+};

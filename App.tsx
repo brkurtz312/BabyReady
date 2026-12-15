@@ -2,26 +2,28 @@ import { useCallback, useEffect, useState } from 'react';
 import { StatusBar } from 'expo-status-bar';
 import {
   Alert,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
+import { UserRound } from 'lucide-react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 
 import {
   BabyReadyAuthProvider,
   useBabyReadyAuth,
 } from './src/auth/AuthProvider';
-import { DeleteDataSheet } from './src/components/DeleteDataSheet';
 import { PaywallSheet } from './src/components/PaywallSheet';
 import { courses, type Course } from './src/content/lessons';
 import { paywallEnabled } from './src/config/env';
 import { useFullClassAccess } from './src/hooks/useFullClassAccess';
 import { firebaseIsConfigured } from './src/lib/firebase';
 import { useLearnerLayout } from './src/lib/learnerLayout';
+import { AccountScreen, type AccountView } from './src/screens/AccountScreen';
+import { hasSeenWelcome, markWelcomeSeen, WelcomeScreen } from './src/screens/WelcomeScreen';
+import { hasAccount } from './src/services/authService';
 import {
   EMPTY_PROGRESS,
   nextLessonIndex,
@@ -34,8 +36,6 @@ import { VideoVaultScreen } from './src/screens/VideoVaultScreen';
 import { ClassPlayerScreen } from './src/screens/ClassPlayerScreen';
 import { loadProgress, saveProgress } from './src/services/learnerProgressService';
 
-const CONTACT_EMAIL = 'admin@brk-services.com';
-const PRIVACY_POLICY_URL = 'https://brk-services.com/privacy-policy-babyready.html';
 
 export default function App() {
   return (
@@ -50,7 +50,7 @@ export default function App() {
 function BabyReadyApp() {
   const authState = useBabyReadyAuth();
   const [activeView, setActiveView] = useState<
-    'learner' | 'class-player' | 'birth-readiness-brief' | 'video-vault'
+    'learner' | 'class-player' | 'birth-readiness-brief' | 'video-vault' | 'account'
   >('learner');
   const [selectedCourse, setSelectedCourse] = useState<Course | null>(null);
   const [startLessonIndex, setStartLessonIndex] = useState(0);
@@ -58,13 +58,43 @@ function BabyReadyApp() {
   const [openCount, setOpenCount] = useState(0);
   const [expandedCourseId, setExpandedCourseId] = useState<string | null>(null);
   const [progress, setProgress] = useState<LearnerProgress>(EMPTY_PROGRESS);
-  const [deleteSheetOpen, setDeleteSheetOpen] = useState(false);
+  const [accountView, setAccountView] = useState<AccountView>('overview');
+  /** 'checking' until we know whether this device has seen the welcome screen. */
+  const [welcome, setWelcome] = useState<'checking' | 'show' | 'done'>('checking');
   const [paywallOpen, setPaywallOpen] = useState(false);
   const access = useFullClassAccess();
   // Window size changes when iPhone Duo opens or folds, so this re-renders the layout in place.
   const layout = useLearnerLayout();
 
   const userId = authState.status === 'ready' ? authState.user.uid : null;
+  const signedIn = hasAccount(authState.status === 'ready' ? authState.user : null);
+
+  useEffect(() => {
+    let active = true;
+    void hasSeenWelcome().then((seen) => active && setWelcome(seen ? 'done' : 'show'));
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Someone already signed in (e.g. after reinstalling with a saved session) skips the welcome.
+  useEffect(() => {
+    if (signedIn && welcome === 'show') {
+      setWelcome('done');
+      void markWelcomeSeen();
+    }
+  }, [signedIn, welcome]);
+
+  const openAccount = (view: AccountView = 'overview') => {
+    setAccountView(view);
+    setActiveView('account');
+  };
+
+  const finishWelcome = (next?: AccountView) => {
+    setWelcome('done');
+    void markWelcomeSeen();
+    if (next) openAccount(next);
+  };
 
   useEffect(() => {
     let active = true;
@@ -137,6 +167,34 @@ function BabyReadyApp() {
       [{ text: 'I understand' }],
     );
   };
+
+  if (welcome === 'checking') {
+    // A moment while the welcome flag loads, so the home screen doesn't flash first.
+    return <SafeAreaView style={styles.safeArea} />;
+  }
+
+  if (welcome === 'show') {
+    return <WelcomeScreen onContinue={() => finishWelcome()} onSignIn={() => finishWelcome('sign-in')} />;
+  }
+
+  if (activeView === 'account') {
+    return (
+      <>
+        <AccountScreen
+          access={access}
+          authState={authState}
+          initialView={accountView}
+          onDataDeleted={() => {
+            setProgress(EMPTY_PROGRESS);
+            setExpandedCourseId(null);
+          }}
+          onExit={() => setActiveView('learner')}
+          onOpenPaywall={() => setPaywallOpen(true)}
+        />
+        {paywall}
+      </>
+    );
+  }
 
   if (activeView === 'class-player' && selectedCourse) {
     const nextCourse = courses[courses.findIndex((c) => c.courseId === selectedCourse.courseId) + 1];
@@ -367,44 +425,6 @@ function BabyReadyApp() {
         </Pressable>
       </View>
 
-      <View style={styles.foundationCard}>
-        <Text style={styles.foundationTitle}>Your data</Text>
-        <Text style={styles.foundationText}>
-          Delete your lesson progress, Birth Readiness Brief, and class answers from this device
-          and your private BabyReady account at any time.
-        </Text>
-        <Pressable
-          accessibilityHint="Asks you to confirm before anything is deleted."
-          accessibilityRole="button"
-          onPress={() => setDeleteSheetOpen(true)}
-          style={styles.deleteDataButton}
-          testID="button-delete-my-data"
-        >
-          <Text style={styles.deleteDataButtonText}>Delete my data</Text>
-        </Pressable>
-        <Text style={styles.contactText}>
-          Questions or privacy requests? Email{' '}
-          <Text
-            accessibilityHint="Opens your email app."
-            accessibilityRole="link"
-            onPress={() => void Linking.openURL(`mailto:${CONTACT_EMAIL}`).catch(() => undefined)}
-            style={styles.contactLink}
-            testID="link-contact-email"
-          >
-            {CONTACT_EMAIL}
-          </Text>
-        </Text>
-        <Text
-          accessibilityHint="Opens the privacy policy in your browser."
-          accessibilityRole="link"
-          onPress={() => void Linking.openURL(PRIVACY_POLICY_URL).catch(() => undefined)}
-          style={[styles.contactText, styles.contactLink]}
-          testID="link-privacy-policy"
-        >
-          Privacy policy
-        </Text>
-      </View>
-
       {!firebaseIsConfigured || authState.status === 'error' ? (
         <View accessibilityRole="alert" style={styles.foundationCard}>
           <Text style={styles.foundationTitle}>Saving is not connected</Text>
@@ -433,6 +453,18 @@ function BabyReadyApp() {
             <Text style={styles.brand}>BABYREADY VIRTUAL EDUCATOR</Text>
             <Text style={styles.title}>Prepare for birth, your way.</Text>
           </View>
+          <Pressable
+            accessibilityHint={signedIn ? 'Shows your account, purchase and data settings.' : 'Sign in, or create an account to keep your progress.'}
+            accessibilityLabel={signedIn ? 'Account' : 'Sign in or create an account'}
+            accessibilityRole="button"
+            hitSlop={6}
+            onPress={() => openAccount()}
+            style={styles.accountButton}
+            testID="button-open-account"
+          >
+            <UserRound color="#01696F" size={18} strokeWidth={2.4} />
+            <Text style={styles.accountButtonText}>{signedIn ? 'Account' : 'Sign in'}</Text>
+          </Pressable>
         </View>
 
         <View style={styles.notice}>
@@ -459,15 +491,6 @@ function BabyReadyApp() {
           </>
         )}
       </ScrollView>
-      <DeleteDataSheet
-        onClose={() => setDeleteSheetOpen(false)}
-        onDeleted={() => {
-          setProgress(EMPTY_PROGRESS);
-          setExpandedCourseId(null);
-        }}
-        userId={userId}
-        visible={deleteSheetOpen}
-      />
       {paywall}
     </SafeAreaView>
   );
@@ -510,6 +533,23 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: 20,
+  },
+  accountButton: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    borderColor: '#01696F',
+    borderRadius: 999,
+    borderWidth: 1.5,
+    flexDirection: 'row',
+    gap: 6,
+    marginLeft: 12,
+    minHeight: 40,
+    paddingHorizontal: 14,
+  },
+  accountButtonText: {
+    color: '#01696F',
+    fontSize: 14,
+    fontWeight: '800',
   },
   headerText: {
     // Lets the title wrap on narrow phones instead of running off the screen.
@@ -721,32 +761,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     lineHeight: 20,
     marginTop: 4,
-  },
-  deleteDataButton: {
-    alignSelf: 'flex-start',
-    borderColor: '#A1262C',
-    borderRadius: 9,
-    borderWidth: 1,
-    marginTop: 12,
-    minHeight: 44,
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  deleteDataButtonText: {
-    color: '#A1262C',
-    fontSize: 13,
-    fontWeight: '800',
-  },
-  contactText: {
-    color: '#55534D',
-    fontSize: 14,
-    lineHeight: 20,
-    marginTop: 14,
-  },
-  contactLink: {
-    color: '#01696F',
-    fontWeight: '800',
-    textDecorationLine: 'underline',
   },
   foundationMeta: {
     color: '#77746D',

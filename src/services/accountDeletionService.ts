@@ -5,6 +5,7 @@ import { auth, functions } from '../lib/firebase';
 import { signOutFromBabyReady } from './authService';
 import { clearDeviceReflections } from './birthReadinessReflectionService';
 import { clearDeviceProgress } from './learnerProgressService';
+import { revokeAppleAccessBeforeDeletion, signOutOfProviders } from './socialSignIn';
 
 export type DeleteDataResult = { ok: true } | { ok: false; message: string };
 
@@ -20,6 +21,8 @@ const TRY_AGAIN = 'Your data couldn’t be deleted just now. Check your connecti
  */
 export async function deleteMyData(userId: string | null): Promise<DeleteDataResult> {
   if (userId && functions) {
+    // An account that uses Sign in with Apple also has BabyReady's Apple access revoked.
+    await revokeAppleAccessBeforeDeletion(auth?.currentUser ?? null);
     try {
       await httpsCallable<void, { deleted: boolean }>(functions, 'deleteMyAccount')();
     } catch (error) {
@@ -36,6 +39,7 @@ export async function deleteMyData(userId: string | null): Promise<DeleteDataRes
     return { ok: false, message: 'Your account data was deleted, but this device’s copy couldn’t be cleared. Try again.' };
   }
 
+  await signOutOfProviders();
   if (auth) await signOutFromBabyReady().catch(() => undefined);
   return { ok: true };
 }

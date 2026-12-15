@@ -62,7 +62,9 @@ export function DeleteDataSheet({ visible, userId, onDeleted, onClose }: DeleteD
               </Text>
               <Text style={styles.body}>
                 This permanently deletes your lesson progress, your Birth Readiness Brief, and your answers
-                from class, on this device and in your private BabyReady account. It can’t be undone.
+                from class, on this device and in your private BabyReady account. If you signed in, your
+                account is deleted too. It can’t be undone. A full-class purchase stays with your Apple or
+                Google account and can be restored.
               </Text>
               <Text style={styles.body}>You can keep using BabyReady afterward. It will start fresh.</Text>
               {step === 'deleting' ? (
