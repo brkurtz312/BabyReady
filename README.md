@@ -167,7 +167,7 @@ npx eas-cli build --platform android --profile preview      # APK to install dir
 npx eas-cli build --platform android --profile production --auto-submit   # AAB to the internal testing track, as a draft
 ```
 
-Test a purchase from the internal track with a license-tester account. Once the Play listing is live, set the repository variable `EXPO_PUBLIC_PLAY_STORE_URL` so the web paywall links to it beside the App Store.
+Test a purchase from the internal track with a license-tester account. The Play listing is live (2026-12-15): https://play.google.com/store/apps/details?id=com.brkservices.babyready. The repository variable `EXPO_PUBLIC_PLAY_STORE_URL` holds it, so the web paywall links to it beside the App Store.
 
 ## Project layout
 
