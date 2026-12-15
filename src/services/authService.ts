@@ -1,6 +1,14 @@
+import { FirebaseError } from 'firebase/app';
 import {
+  EmailAuthProvider,
+  GoogleAuthProvider,
+  OAuthProvider,
   createUserWithEmailAndPassword,
+  linkWithCredential,
+  signInWithCredential,
+  type AuthCredential,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInAnonymously,
   signInWithEmailAndPassword,
   signOut,
@@ -8,7 +16,10 @@ import {
   type User,
 } from 'firebase/auth';
 
+import { accountErrorMessage, normalizeEmail, resetErrorMessage, type AccountMode } from '../lib/accountRules';
 import { auth, requireAuth } from '../lib/firebase';
+import { clearDeviceReflections } from './birthReadinessReflectionService';
+import { clearDeviceProgress } from './learnerProgressService';
 import { ensureUserProfile } from './userProfileService';
 
 export type AuthState =
@@ -17,12 +28,18 @@ export type AuthState =
   | { status: 'ready'; user: User; error: null }
   | { status: 'error'; user: null; error: string };
 
+export type AccountResult = { ok: true } | { ok: false; message: string };
+
 function readableAuthError(error: unknown): string {
   if (typeof error === 'object' && error && 'message' in error) {
     return String(error.message);
   }
 
   return 'BabyReady could not sign in. Please try again or contact support.';
+}
+
+function errorCode(error: unknown): string | undefined {
+  return error instanceof FirebaseError ? error.code : undefined;
 }
 
 async function provisionProfile(user: User): Promise<void> {
@@ -38,6 +55,13 @@ function provisionProfileInBackground(user: User): void {
   void provisionProfile(user);
 }
 
+/**
+ * Who to tell when the signed-in user changes in place. Linking a guest session
+ * to an email keeps the same Firebase user, so onAuthStateChanged doesn't fire;
+ * this re-sends the state so screens see the new email.
+ */
+let announce: ((state: AuthState) => void) | null = null;
+
 export function subscribeToBabyReadyAuth(
   onStateChange: (state: AuthState) => void,
 ): Unsubscribe | null {
@@ -47,15 +71,17 @@ export function subscribeToBabyReadyAuth(
     return null;
   }
 
+  announce = onStateChange;
   onStateChange({ status: 'loading', user: babyReadyAuth.currentUser, error: null });
 
-  return onAuthStateChanged(babyReadyAuth, async (user) => {
+  const unsubscribe = onAuthStateChanged(babyReadyAuth, async (user) => {
     if (user) {
       onStateChange({ status: 'ready', user, error: null });
       provisionProfileInBackground(user);
       return;
     }
 
+    // Signed out (or first launch): start a new private guest session.
     try {
       const credential = await signInAnonymously(babyReadyAuth);
       onStateChange({ status: 'ready', user: credential.user, error: null });
@@ -64,20 +90,165 @@ export function subscribeToBabyReadyAuth(
       onStateChange({ status: 'error', user: null, error: readableAuthError(error) });
     }
   });
+
+  return () => {
+    if (announce === onStateChange) announce = null;
+    unsubscribe();
+  };
 }
 
-export async function registerWithEmail(email: string, password: string): Promise<User> {
-  const credential = await createUserWithEmailAndPassword(requireAuth(), email, password);
-  provisionProfileInBackground(credential.user);
-  return credential.user;
+/** Re-sends the current user to screens after it changed in place (e.g. a web popup link). */
+export function refreshAuthState(): void {
+  const user = auth?.currentUser;
+  if (user) announce?.({ status: 'ready', user, error: null });
 }
 
-export async function signInWithEmail(email: string, password: string): Promise<User> {
-  const credential = await signInWithEmailAndPassword(requireAuth(), email, password);
-  provisionProfileInBackground(credential.user);
-  return credential.user;
+/** True for a named account, false for a guest session or no session. */
+export function hasAccount(user: User | null | undefined): user is User {
+  return Boolean(user && !user.isAnonymous);
 }
 
+/**
+ * Creates an account with an email and password.
+ *
+ * From a guest session, the guest is upgraded in place (linkWithCredential): same
+ * user ID, so lesson progress, class answers and the Birth Readiness Brief all
+ * stay exactly where they are.
+ */
+export async function createAccount(email: string, password: string): Promise<AccountResult> {
+  try {
+    const firebaseAuth = requireAuth();
+    const address = normalizeEmail(email);
+    const current = firebaseAuth.currentUser;
+    let user: User;
+    if (current?.isAnonymous) {
+      const credential = await linkWithCredential(current, EmailAuthProvider.credential(address, password));
+      user = credential.user;
+      // Same user, new details: onAuthStateChanged won't fire, so tell screens directly.
+      announce?.({ status: 'ready', user, error: null });
+    } else {
+      user = (await createUserWithEmailAndPassword(firebaseAuth, address, password)).user;
+    }
+    provisionProfileInBackground(user);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: accountErrorMessage(errorCode(error), 'create') };
+  }
+}
+
+/**
+ * Signs in to an existing account.
+ *
+ * Lesson progress saved on this phone merges into the account the next time it
+ * loads (learnerProgressService). Anything kept only in the guest session's
+ * cloud copy, like a Brief started as a guest, stays with that guest session.
+ */
+export async function signInToAccount(email: string, password: string): Promise<AccountResult> {
+  try {
+    const credential = await signInWithEmailAndPassword(requireAuth(), normalizeEmail(email), password);
+    provisionProfileInBackground(credential.user);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: accountErrorMessage(errorCode(error), 'sign-in') };
+  }
+}
+
+/** A sign-in provider other than email: 'apple.com' or 'google.com'. */
+export type SocialProvider = 'apple.com' | 'google.com';
+
+/**
+ * Finishes an Apple or Google sign-in with the credential the provider returned.
+ *
+ * From a guest session, links the provider to the guest (same user ID, nothing
+ * lost), just like creating an email account. If that Apple or Google account
+ * already has a BabyReady account, signs in to it instead.
+ */
+export async function signInWithProviderCredential(
+  provider: SocialProvider,
+  credential: AuthCredential,
+): Promise<AccountResult> {
+  const firebaseAuth = requireAuth();
+  const current = firebaseAuth.currentUser;
+  try {
+    if (current?.isAnonymous) {
+      try {
+        const linked = await linkWithCredential(current, credential);
+        announce?.({ status: 'ready', user: linked.user, error: null });
+        provisionProfileInBackground(linked.user);
+        return { ok: true };
+      } catch (error) {
+        if (errorCode(error) !== 'auth/credential-already-in-use' || !(error instanceof FirebaseError)) throw error;
+        // This Apple or Google account already has a BabyReady account: sign in to it.
+        const existing =
+          (provider === 'google.com' ? GoogleAuthProvider : OAuthProvider).credentialFromError(error) ?? credential;
+        const signedIn = await signInWithCredential(firebaseAuth, existing);
+        provisionProfileInBackground(signedIn.user);
+        return { ok: true };
+      }
+    }
+    const signedIn = await signInWithCredential(firebaseAuth, credential);
+    provisionProfileInBackground(signedIn.user);
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: providerErrorMessage(errorCode(error), provider) };
+  }
+}
+
+function providerErrorMessage(code: string | undefined, provider: SocialProvider): string {
+  const name = provider === 'apple.com' ? 'Apple' : 'Google';
+  switch (code) {
+    case 'auth/account-exists-with-different-credential':
+    case 'auth/email-already-in-use':
+      return `There’s already a BabyReady account with this email. Sign in with your email and password instead.`;
+    case 'auth/operation-not-allowed':
+      return `Sign in with ${name} isn’t available just now. You can use email instead.`;
+    case 'auth/network-request-failed':
+      return 'BabyReady couldn’t reach the internet. Check your connection and try again.';
+    default:
+      return `You couldn’t be signed in with ${name} just now. Try again in a moment.`;
+  }
+}
+
+/** How the signed-in account signs in, for the Account screen. */
+export function accountProviders(user: User | null | undefined): SocialProvider[] | ['password'] | [] {
+  if (!hasAccount(user)) return [];
+  const ids = user.providerData.map((p) => p.providerId);
+  const social = ids.filter((id): id is SocialProvider => id === 'apple.com' || id === 'google.com');
+  if (social.length) return social;
+  return ids.includes('password') ? ['password'] : [];
+}
+
+/** Sends a password-reset email. Succeeds quietly for unknown emails, so it never reveals who has an account. */
+export async function sendPasswordReset(email: string): Promise<AccountResult> {
+  try {
+    await sendPasswordResetEmail(requireAuth(), normalizeEmail(email));
+    return { ok: true };
+  } catch (error) {
+    const message = resetErrorMessage(errorCode(error));
+    return message ? { ok: false, message } : { ok: true };
+  }
+}
+
+/**
+ * Signs out of a named account.
+ *
+ * Clears this phone's copy of progress and class answers first (they're kept in
+ * the account), so the next person to use the phone starts clean. The auth
+ * listener then opens a fresh guest session.
+ */
+export async function signOutOfAccount(): Promise<AccountResult> {
+  try {
+    await Promise.all([clearDeviceProgress(), clearDeviceReflections()]);
+    await signOut(requireAuth());
+    return { ok: true };
+  } catch {
+    return { ok: false, message: 'You couldn’t be signed out just now. Try again.' };
+  }
+}
+
+/** Ends the current session without touching device copies. Used after data deletion. */
 export async function signOutFromBabyReady(): Promise<void> {
   await signOut(requireAuth());
 }
+
+export type { AccountMode };

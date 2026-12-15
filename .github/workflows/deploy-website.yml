@@ -36,6 +36,8 @@ jobs:
       EXPO_PUBLIC_APP_STORE_URL: ${{ vars.EXPO_PUBLIC_APP_STORE_URL }}
       # The Google Play page; leave unset until the Android app is live.
       EXPO_PUBLIC_PLAY_STORE_URL: ${{ vars.EXPO_PUBLIC_PLAY_STORE_URL }}
+      # Google sign-in's web client ID; leave unset to hide the Google button on the web.
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ vars.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
       EXPO_PUBLIC_USE_FIREBASE_EMULATORS: 'false'
 
     steps:
