@@ -21,6 +21,12 @@
       "env": {
         "EXPO_PUBLIC_REVENUECAT_IOS_KEY": "appl_sZYWnfalWwVBmbmiKwHHtYasoZJ",
         "EXPO_PUBLIC_ENABLE_PAYWALL": "true"
+      },
+      "ios": {
+        "image": "sdk-58"
+      },
+      "android": {
+        "image": "sdk-58"
       }
     },
     "testflight-purchase": {
