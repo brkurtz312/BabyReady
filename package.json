@@ -8,7 +8,6 @@
     "expo-asset": "~58.0.21",
     "expo-audio": "~58.0.12",
     "expo-file-system": "~58.0.18",
-    "expo-hinge": "~58.0.2",
     "expo-print": "~58.0.9",
     "expo-sharing": "~58.0.24",
     "expo-speech": "~58.0.4",
@@ -22,6 +21,7 @@
     "react-dom": "19.3.0",
     "react-native": "0.88.2",
     "react-native-purchases": "^10.15.0",
+    "react-native-reserved-regions": "0.2.0",
     "react-native-safe-area-context": "~5.11.1",
     "react-native-svg": "15.16.0",
     "react-native-web": "~0.21.4"
@@ -44,7 +44,7 @@
     "test:emulators": "firebase emulators:exec --project babyready-rules-test --only auth,firestore \"npm run test:rules\"",
     "check:production-env": "node scripts/check-production-env.mjs",
     "deploy:production": "node scripts/deploy-production.mjs",
-    "test:lessons": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/lessons.test.mjs tests/askSafety.test.mjs tests/learnerProgress.test.mjs tests/retention.test.mjs tests/askCost.test.mjs tests/answerFrom.test.mjs tests/access.test.mjs tests/videoLibrary.test.mjs tests/briefDocument.test.mjs tests/videoVault.test.mjs"
+    "test:lessons": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/lessons.test.mjs tests/askSafety.test.mjs tests/learnerProgress.test.mjs tests/retention.test.mjs tests/askCost.test.mjs tests/answerFrom.test.mjs tests/access.test.mjs tests/videoLibrary.test.mjs tests/briefDocument.test.mjs tests/videoVault.test.mjs tests/foldLayout.test.mjs"
   },
   "private": true
 }

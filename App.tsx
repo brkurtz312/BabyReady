@@ -21,6 +21,7 @@ import { courses, type Course } from './src/content/lessons';
 import { paywallEnabled } from './src/config/env';
 import { useFullClassAccess } from './src/hooks/useFullClassAccess';
 import { firebaseIsConfigured } from './src/lib/firebase';
+import { useLearnerLayout } from './src/lib/learnerLayout';
 import {
   EMPTY_PROGRESS,
   nextLessonIndex,
@@ -60,6 +61,8 @@ function BabyReadyApp() {
   const [deleteSheetOpen, setDeleteSheetOpen] = useState(false);
   const [paywallOpen, setPaywallOpen] = useState(false);
   const access = useFullClassAccess();
+  // Window size changes when iPhone Duo opens or folds, so this re-renders the layout in place.
+  const layout = useLearnerLayout();
 
   const userId = authState.status === 'ready' ? authState.user.uid : null;
 
@@ -176,11 +179,253 @@ function BabyReadyApp() {
     return <VideoVaultScreen onExit={() => setActiveView('learner')} />;
   }
 
+  const isWide = layout.isTabletLayout;
+
+  const continueCard =
+    lastCourse && continueLesson ? (
+      <View style={styles.continueCard}>
+        <Text style={styles.learningPlanEyebrow}>
+          {continueIndex !== lastLessonIndex ? 'UP NEXT' : 'CONTINUE WHERE YOU LEFT OFF'}
+        </Text>
+        <Text style={styles.learningPlanTitle}>{continueLesson.title}</Text>
+        <Text style={styles.learningPlanText}>{lastCourse.title}</Text>
+        <Pressable
+          accessibilityHint={`Opens ${continueLesson.title}.`}
+          accessibilityLabel={`Continue with ${continueLesson.title}`}
+          accessibilityRole="button"
+          onPress={() => openCourse(lastCourse, continueIndex)}
+          style={styles.learningPlanButton}
+          testID="button-continue-lesson"
+        >
+          <Text style={styles.learningPlanButtonText}>Continue</Text>
+        </Pressable>
+      </View>
+    ) : null;
+
+  const courseCards = courses.map((course) => {
+    const lessonIds = course.lessons.map((l) => l.lessonId);
+    const doneCount = lessonIds.filter((id) => progress.completedLessonIds.includes(id)).length;
+    const allDone = doneCount === lessonIds.length;
+    const buttonLabel = doneCount === 0 ? 'Start class' : allDone ? 'Review class' : 'Continue class';
+    const expanded = expandedCourseId === course.courseId;
+    return (
+      <View key={course.courseId} style={styles.learningPlanCard}>
+        <View style={styles.learningPlanCopy}>
+          <Text style={styles.learningPlanEyebrow}>{course.label}</Text>
+          <Text style={styles.learningPlanTitle}>{course.title}</Text>
+          <Text style={styles.learningPlanText}>{course.description}</Text>
+          {doneCount > 0 ? (
+            <Text style={styles.progressText}>
+              {doneCount} of {lessonIds.length} lessons done
+            </Text>
+          ) : null}
+        </View>
+        <View style={styles.cardButtons}>
+          <Pressable
+            accessibilityHint={`Opens the narrated ${course.title} class.`}
+            accessibilityLabel={`${buttonLabel}: ${course.title}`}
+            accessibilityRole="button"
+            onPress={() => startCourse(course)}
+            style={styles.learningPlanButton}
+            testID={`button-open-class-${course.courseId}`}
+          >
+            <Text style={styles.learningPlanButtonText}>{buttonLabel}</Text>
+          </Pressable>
+          <Pressable
+            accessibilityLabel={`${expanded ? 'Hide' : 'Show'} the ${lessonIds.length} lessons in ${course.title}`}
+            accessibilityRole="button"
+            accessibilityState={{ expanded }}
+            onPress={() => setExpandedCourseId(expanded ? null : course.courseId)}
+            style={styles.lessonsToggle}
+            testID={`button-toggle-lessons-${course.courseId}`}
+          >
+            <Text style={styles.lessonsToggleText}>
+              {expanded ? 'Hide lessons' : `Lessons (${lessonIds.length})`}
+            </Text>
+          </Pressable>
+        </View>
+        {expanded ? (
+          <View style={styles.lessonList}>
+            {course.lessons.map((lesson, k) => {
+              const finished = progress.completedLessonIds.includes(lesson.lessonId);
+              const locked = access.isLocked(course.courseId, lesson.lessonId);
+              return (
+                <Pressable
+                  accessibilityHint={locked ? 'Part of the full class. Shows how to unlock it.' : 'Opens this lesson.'}
+                  accessibilityLabel={`Lesson ${lesson.order}, ${lesson.title}, about ${lesson.estimatedMinutes} minutes${finished ? ', finished' : ''}${locked ? ', locked' : ''}`}
+                  accessibilityRole="button"
+                  key={lesson.lessonId}
+                  onPress={() => openCourse(course, k)}
+                  style={styles.lessonRow}
+                  testID={`button-open-lesson-${lesson.lessonId}`}
+                >
+                  <Text style={styles.lessonNumber}>{lesson.order}</Text>
+                  <View style={styles.lessonRowText}>
+                    <Text style={styles.lessonTitle}>{lesson.title}</Text>
+                    <Text style={styles.lessonMeta}>
+                      About {lesson.estimatedMinutes} minutes{locked ? ' · Full class' : ''}
+                    </Text>
+                  </View>
+                  {finished ? (
+                    <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.lessonCheck}>
+                      ✓
+                    </Text>
+                  ) : locked ? (
+                    <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.lessonLock}>
+                      🔒
+                    </Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+      </View>
+    );
+  });
+
+  const moreCards = (
+    <>
+      {paywallEnabled && !access.unlocked ? (
+        <View style={styles.learningPlanCard}>
+          <View style={styles.learningPlanCopy}>
+            <Text style={styles.learningPlanEyebrow}>FULL CLASS</Text>
+            <Text style={styles.learningPlanTitle}>Unlock every lesson</Text>
+            <Text style={styles.learningPlanText}>
+              Early Pregnancy Basics and every lesson on when to get urgent help are free. One purchase opens
+              the rest of the class.
+            </Text>
+          </View>
+          <Pressable
+            accessibilityHint="Shows the full-class purchase and Restore Purchase."
+            accessibilityRole="button"
+            onPress={() => setPaywallOpen(true)}
+            style={styles.learningPlanButton}
+            testID="button-open-paywall"
+          >
+            <Text style={styles.learningPlanButtonText}>
+              {access.canBuy ? 'Unlock or restore' : 'How to unlock'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      <View style={styles.learningPlanCard}>
+        <View style={styles.learningPlanCopy}>
+          <Text style={styles.learningPlanEyebrow}>YOUR BRIEF</Text>
+          <Text style={styles.learningPlanTitle}>Birth Readiness Brief</Text>
+          <Text style={styles.learningPlanText}>
+            Your answers from class, readiness checklist, and questions for
+            your care team, in one private place.
+          </Text>
+        </View>
+        <Pressable
+          accessibilityHint="Opens your private Birth Readiness Brief."
+          accessibilityLabel="Open your Birth Readiness Brief"
+          accessibilityRole="button"
+          onPress={() => setActiveView('birth-readiness-brief')}
+          style={styles.learningPlanButton}
+          testID="button-open-birth-readiness-brief"
+        >
+          <Text style={styles.learningPlanButtonText}>Open brief</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.learningPlanCard}>
+        <View style={styles.learningPlanCopy}>
+          <Text style={styles.learningPlanEyebrow}>VIDEO VAULT</Text>
+          <Text style={styles.learningPlanTitle}>Every video from the class</Text>
+          <Text style={styles.learningPlanText}>
+            Videos from ACOG, AAP, CDC, March of Dimes and more, by module, with search.
+          </Text>
+        </View>
+        <Pressable
+          accessibilityHint="Opens every video recommended in the class."
+          accessibilityLabel="Open the Video Vault"
+          accessibilityRole="button"
+          onPress={() => setActiveView('video-vault')}
+          style={styles.learningPlanButton}
+          testID="button-open-video-vault"
+        >
+          <Text style={styles.learningPlanButtonText}>Open vault</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.safetyCard}>
+        <Text style={styles.safetyTitle}>Need urgent help?</Text>
+        <Text style={styles.safetyText}>
+          BabyReady will always place urgent parent and newborn safety guidance
+          ahead of lesson or AI content.
+        </Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="View urgent help guidance"
+          onPress={showUrgentGuidance}
+          style={styles.safetyButton}
+        >
+          <Text style={styles.safetyButtonText}>View urgent-help guidance</Text>
+        </Pressable>
+      </View>
+
+      <View style={styles.foundationCard}>
+        <Text style={styles.foundationTitle}>Your data</Text>
+        <Text style={styles.foundationText}>
+          Delete your lesson progress, Birth Readiness Brief, and class answers from this device
+          and your private BabyReady account at any time.
+        </Text>
+        <Pressable
+          accessibilityHint="Asks you to confirm before anything is deleted."
+          accessibilityRole="button"
+          onPress={() => setDeleteSheetOpen(true)}
+          style={styles.deleteDataButton}
+          testID="button-delete-my-data"
+        >
+          <Text style={styles.deleteDataButtonText}>Delete my data</Text>
+        </Pressable>
+        <Text style={styles.contactText}>
+          Questions or privacy requests? Email{' '}
+          <Text
+            accessibilityHint="Opens your email app."
+            accessibilityRole="link"
+            onPress={() => void Linking.openURL(`mailto:${CONTACT_EMAIL}`).catch(() => undefined)}
+            style={styles.contactLink}
+            testID="link-contact-email"
+          >
+            {CONTACT_EMAIL}
+          </Text>
+        </Text>
+        <Text
+          accessibilityHint="Opens the privacy policy in your browser."
+          accessibilityRole="link"
+          onPress={() => void Linking.openURL(PRIVACY_POLICY_URL).catch(() => undefined)}
+          style={[styles.contactText, styles.contactLink]}
+          testID="link-privacy-policy"
+        >
+          Privacy policy
+        </Text>
+      </View>
+
+      {!firebaseIsConfigured || authState.status === 'error' ? (
+        <View accessibilityRole="alert" style={styles.foundationCard}>
+          <Text style={styles.foundationTitle}>Saving is not connected</Text>
+          <Text style={styles.foundationText}>
+            {firebaseIsConfigured
+              ? 'BabyReady could not start your private session, so your progress is saved on this device only for now.'
+              : 'Add your Firebase values in .env to save progress and your Birth Readiness Brief privately.'}
+          </Text>
+          {authState.status === 'error' ? (
+            <Text style={styles.foundationMeta}>{authState.error}</Text>
+          ) : null}
+        </View>
+      ) : null}
+    </>
+  );
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar style="dark" />
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[styles.content, isWide && styles.contentWide]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
@@ -198,240 +443,21 @@ function BabyReadyApp() {
           </Text>
         </View>
 
-        {lastCourse && continueLesson ? (
-          <View style={styles.continueCard}>
-            <Text style={styles.learningPlanEyebrow}>
-              {continueIndex !== lastLessonIndex ? 'UP NEXT' : 'CONTINUE WHERE YOU LEFT OFF'}
-            </Text>
-            <Text style={styles.learningPlanTitle}>{continueLesson.title}</Text>
-            <Text style={styles.learningPlanText}>{lastCourse.title}</Text>
-            <Pressable
-              accessibilityHint={`Opens ${continueLesson.title}.`}
-              accessibilityLabel={`Continue with ${continueLesson.title}`}
-              accessibilityRole="button"
-              onPress={() => openCourse(lastCourse, continueIndex)}
-              style={styles.learningPlanButton}
-              testID="button-continue-lesson"
-            >
-              <Text style={styles.learningPlanButtonText}>Continue</Text>
-            </Pressable>
-          </View>
-        ) : null}
-
-        {courses.map((course) => {
-          const lessonIds = course.lessons.map((l) => l.lessonId);
-          const doneCount = lessonIds.filter((id) => progress.completedLessonIds.includes(id)).length;
-          const allDone = doneCount === lessonIds.length;
-          const buttonLabel = doneCount === 0 ? 'Start class' : allDone ? 'Review class' : 'Continue class';
-          const expanded = expandedCourseId === course.courseId;
-          return (
-            <View key={course.courseId} style={styles.learningPlanCard}>
-              <View style={styles.learningPlanCopy}>
-                <Text style={styles.learningPlanEyebrow}>{course.label}</Text>
-                <Text style={styles.learningPlanTitle}>{course.title}</Text>
-                <Text style={styles.learningPlanText}>{course.description}</Text>
-                {doneCount > 0 ? (
-                  <Text style={styles.progressText}>
-                    {doneCount} of {lessonIds.length} lessons done
-                  </Text>
-                ) : null}
-              </View>
-              <View style={styles.cardButtons}>
-                <Pressable
-                  accessibilityHint={`Opens the narrated ${course.title} class.`}
-                  accessibilityLabel={`${buttonLabel}: ${course.title}`}
-                  accessibilityRole="button"
-                  onPress={() => startCourse(course)}
-                  style={styles.learningPlanButton}
-                  testID={`button-open-class-${course.courseId}`}
-                >
-                  <Text style={styles.learningPlanButtonText}>{buttonLabel}</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityLabel={`${expanded ? 'Hide' : 'Show'} the ${lessonIds.length} lessons in ${course.title}`}
-                  accessibilityRole="button"
-                  accessibilityState={{ expanded }}
-                  onPress={() => setExpandedCourseId(expanded ? null : course.courseId)}
-                  style={styles.lessonsToggle}
-                  testID={`button-toggle-lessons-${course.courseId}`}
-                >
-                  <Text style={styles.lessonsToggleText}>
-                    {expanded ? 'Hide lessons' : `Lessons (${lessonIds.length})`}
-                  </Text>
-                </Pressable>
-              </View>
-              {expanded ? (
-                <View style={styles.lessonList}>
-                  {course.lessons.map((lesson, k) => {
-                    const finished = progress.completedLessonIds.includes(lesson.lessonId);
-                    const locked = access.isLocked(course.courseId, lesson.lessonId);
-                    return (
-                      <Pressable
-                        accessibilityHint={locked ? 'Part of the full class. Shows how to unlock it.' : 'Opens this lesson.'}
-                        accessibilityLabel={`Lesson ${lesson.order}, ${lesson.title}, about ${lesson.estimatedMinutes} minutes${finished ? ', finished' : ''}${locked ? ', locked' : ''}`}
-                        accessibilityRole="button"
-                        key={lesson.lessonId}
-                        onPress={() => openCourse(course, k)}
-                        style={styles.lessonRow}
-                        testID={`button-open-lesson-${lesson.lessonId}`}
-                      >
-                        <Text style={styles.lessonNumber}>{lesson.order}</Text>
-                        <View style={styles.lessonRowText}>
-                          <Text style={styles.lessonTitle}>{lesson.title}</Text>
-                          <Text style={styles.lessonMeta}>
-                            About {lesson.estimatedMinutes} minutes{locked ? ' · Full class' : ''}
-                          </Text>
-                        </View>
-                        {finished ? (
-                          <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.lessonCheck}>
-                            ✓
-                          </Text>
-                        ) : locked ? (
-                          <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.lessonLock}>
-                            🔒
-                          </Text>
-                        ) : null}
-                      </Pressable>
-                    );
-                  })}
-                </View>
-              ) : null}
+        {isWide ? (
+          <View style={styles.wideColumns}>
+            <View style={styles.wideMain}>{courseCards}</View>
+            <View style={styles.wideSide}>
+              {continueCard}
+              {moreCards}
             </View>
-          );
-        })}
-
-        {paywallEnabled && !access.unlocked ? (
-          <View style={styles.learningPlanCard}>
-            <View style={styles.learningPlanCopy}>
-              <Text style={styles.learningPlanEyebrow}>FULL CLASS</Text>
-              <Text style={styles.learningPlanTitle}>Unlock every lesson</Text>
-              <Text style={styles.learningPlanText}>
-                Early Pregnancy Basics and every lesson on when to get urgent help are free. One purchase opens
-                the rest of the class.
-              </Text>
-            </View>
-            <Pressable
-              accessibilityHint="Shows the full-class purchase and Restore Purchase."
-              accessibilityRole="button"
-              onPress={() => setPaywallOpen(true)}
-              style={styles.learningPlanButton}
-              testID="button-open-paywall"
-            >
-              <Text style={styles.learningPlanButtonText}>
-                {access.canBuy ? 'Unlock or restore' : 'How to unlock'}
-              </Text>
-            </Pressable>
           </View>
-        ) : null}
-
-        <View style={styles.learningPlanCard}>
-          <View style={styles.learningPlanCopy}>
-            <Text style={styles.learningPlanEyebrow}>YOUR BRIEF</Text>
-            <Text style={styles.learningPlanTitle}>Birth Readiness Brief</Text>
-            <Text style={styles.learningPlanText}>
-              Your answers from class, readiness checklist, and questions for
-              your care team, in one private place.
-            </Text>
-          </View>
-          <Pressable
-            accessibilityHint="Opens your private Birth Readiness Brief."
-            accessibilityLabel="Open your Birth Readiness Brief"
-            accessibilityRole="button"
-            onPress={() => setActiveView('birth-readiness-brief')}
-            style={styles.learningPlanButton}
-            testID="button-open-birth-readiness-brief"
-          >
-            <Text style={styles.learningPlanButtonText}>Open brief</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.learningPlanCard}>
-          <View style={styles.learningPlanCopy}>
-            <Text style={styles.learningPlanEyebrow}>VIDEO VAULT</Text>
-            <Text style={styles.learningPlanTitle}>Every video from the class</Text>
-            <Text style={styles.learningPlanText}>
-              Videos from ACOG, AAP, CDC, March of Dimes and more, by module, with search.
-            </Text>
-          </View>
-          <Pressable
-            accessibilityHint="Opens every video recommended in the class."
-            accessibilityLabel="Open the Video Vault"
-            accessibilityRole="button"
-            onPress={() => setActiveView('video-vault')}
-            style={styles.learningPlanButton}
-            testID="button-open-video-vault"
-          >
-            <Text style={styles.learningPlanButtonText}>Open vault</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.safetyCard}>
-          <Text style={styles.safetyTitle}>Need urgent help?</Text>
-          <Text style={styles.safetyText}>
-            BabyReady will always place urgent parent and newborn safety guidance
-            ahead of lesson or AI content.
-          </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="View urgent help guidance"
-            onPress={showUrgentGuidance}
-            style={styles.safetyButton}
-          >
-            <Text style={styles.safetyButtonText}>View urgent-help guidance</Text>
-          </Pressable>
-        </View>
-
-        <View style={styles.foundationCard}>
-          <Text style={styles.foundationTitle}>Your data</Text>
-          <Text style={styles.foundationText}>
-            Delete your lesson progress, Birth Readiness Brief, and class answers from this device
-            and your private BabyReady account at any time.
-          </Text>
-          <Pressable
-            accessibilityHint="Asks you to confirm before anything is deleted."
-            accessibilityRole="button"
-            onPress={() => setDeleteSheetOpen(true)}
-            style={styles.deleteDataButton}
-            testID="button-delete-my-data"
-          >
-            <Text style={styles.deleteDataButtonText}>Delete my data</Text>
-          </Pressable>
-          <Text style={styles.contactText}>
-            Questions or privacy requests? Email{' '}
-            <Text
-              accessibilityHint="Opens your email app."
-              accessibilityRole="link"
-              onPress={() => void Linking.openURL(`mailto:${CONTACT_EMAIL}`).catch(() => undefined)}
-              style={styles.contactLink}
-              testID="link-contact-email"
-            >
-              {CONTACT_EMAIL}
-            </Text>
-          </Text>
-          <Text
-            accessibilityHint="Opens the privacy policy in your browser."
-            accessibilityRole="link"
-            onPress={() => void Linking.openURL(PRIVACY_POLICY_URL).catch(() => undefined)}
-            style={[styles.contactText, styles.contactLink]}
-            testID="link-privacy-policy"
-          >
-            Privacy policy
-          </Text>
-        </View>
-
-        {!firebaseIsConfigured || authState.status === 'error' ? (
-          <View accessibilityRole="alert" style={styles.foundationCard}>
-            <Text style={styles.foundationTitle}>Saving is not connected</Text>
-            <Text style={styles.foundationText}>
-              {firebaseIsConfigured
-                ? 'BabyReady could not start your private session, so your progress is saved on this device only for now.'
-                : 'Add your Firebase values in .env to save progress and your Birth Readiness Brief privately.'}
-            </Text>
-            {authState.status === 'error' ? (
-              <Text style={styles.foundationMeta}>{authState.error}</Text>
-            ) : null}
-          </View>
-        ) : null}
+        ) : (
+          <>
+            {continueCard}
+            {courseCards}
+            {moreCards}
+          </>
+        )}
       </ScrollView>
       <DeleteDataSheet
         onClose={() => setDeleteSheetOpen(false)}
@@ -459,6 +485,25 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 36,
     width: '100%',
+  },
+  contentWide: {
+    maxWidth: 1100,
+    paddingHorizontal: 28,
+  },
+  // Regular width (iPhone Duo inner display, iPad, desktop web): modules on the left,
+  // continue / brief / vault / urgent help / data on the right.
+  wideColumns: {
+    alignItems: 'flex-start',
+    flexDirection: 'row',
+    gap: 20,
+  },
+  wideMain: {
+    flex: 3,
+    minWidth: 0,
+  },
+  wideSide: {
+    flex: 2,
+    minWidth: 0,
   },
   header: {
     alignItems: 'center',

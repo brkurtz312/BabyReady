@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { deleteMyData } from '../services/accountDeletionService';
+import { FoldSafeArea } from './FoldAwareSplit';
 
 /**
  * Confirms and runs "Delete my data" from the home screen. An in-app sheet,
@@ -52,7 +53,7 @@ export function DeleteDataSheet({ visible, userId, onDeleted, onClose }: DeleteD
 
   return (
     <Modal animationType="fade" onRequestClose={close} transparent visible={visible}>
-      <View style={styles.backdrop}>
+      <FoldSafeArea contentStyle={styles.backdrop} style={styles.scrim}>
         <View accessibilityViewIsModal style={styles.sheet}>
           {step === 'confirm' || step === 'deleting' ? (
             <>
@@ -138,15 +139,15 @@ export function DeleteDataSheet({ visible, userId, onDeleted, onClose }: DeleteD
             </>
           ) : null}
         </View>
-      </View>
+      </FoldSafeArea>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  scrim: { backgroundColor: 'rgba(40, 37, 29, 0.45)' },
   backdrop: {
     alignItems: 'center',
-    backgroundColor: 'rgba(40, 37, 29, 0.45)',
     flex: 1,
     justifyContent: 'center',
     padding: 20,
