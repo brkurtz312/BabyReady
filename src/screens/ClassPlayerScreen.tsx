@@ -11,6 +11,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { AskQuestionSheet } from '../components/AskQuestionSheet';
@@ -185,7 +186,7 @@ export function ClassPlayerScreen({
   /** Bumped whenever speech is stopped, so callbacks from old speech are ignored. */
   const runRef = useRef(0);
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stageRef = useRef<ScrollView>(null);
+  const stageRef = useRef<ScrollViewInstance>(null);
 
   const lesson = lessons[state.lessonIndex];
   const slide = state.mode === 'slides' ? lesson.slides[state.slideIndex] : null;

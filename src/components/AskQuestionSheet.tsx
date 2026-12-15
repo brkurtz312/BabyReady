@@ -20,6 +20,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 
 import { ASK_FOLLOW_UP as FOLLOW_UP, ASK_GREETING_TYPED, ASK_GREETING_WITH_MIC } from '../content/askLines';
 import { ASK_SUGGESTIONS } from '../content/askSuggestions';
@@ -94,7 +95,7 @@ export function AskQuestionSheet({ visible, lessonId, lessonTitle, voiceOn, onCl
   /** The learner last asked out loud, so the mic reopens after each answer. */
   const voiceModeRef = useRef(false);
   const finalTranscriptRef = useRef('');
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const turnsRef = useRef<Turn[]>([]);
   turnsRef.current = turns;
 

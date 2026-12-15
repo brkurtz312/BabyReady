@@ -20,7 +20,12 @@
         {
           "label": "BabyReady VE"
         }
-      ]
+      ],
+      "expo-asset",
+      "expo-audio",
+      "expo-sharing",
+      "expo-status-bar",
+      "expo-video"
     ],
     "ios": {
       "supportsTablet": true,
