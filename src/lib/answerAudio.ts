@@ -22,7 +22,8 @@ export function answerAudioSources(clips: string[]): { uri: string }[] | null {
     const stamp = Date.now();
     lastFiles = clips.map((b64, i) => {
       const file = new File(Paths.cache, `ask-answer-${stamp}-${i}.mp3`);
-      file.write(b64, { encoding: 'base64' });
+      // SDK 58 made write() async; the player needs the file on disk before it gets the URI.
+      file.writeSync(b64, { encoding: 'base64' });
       return file;
     });
     return lastFiles.map((file) => ({ uri: file.uri }));

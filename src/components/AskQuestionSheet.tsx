@@ -20,6 +20,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import type { ScrollViewInstance } from 'react-native';
 
 import { ASK_FOLLOW_UP as FOLLOW_UP, ASK_GREETING_TYPED, ASK_GREETING_WITH_MIC } from '../content/askLines';
 import { ASK_SUGGESTIONS } from '../content/askSuggestions';
@@ -29,6 +30,7 @@ import { answerAudioSources } from '../lib/answerAudio';
 import { findClip, playClip, playSequence, stopClip } from '../lib/narrator';
 import { askLessonQuestion, type ConversationTurn } from '../services/askLessonQuestionService';
 import { ASK_CONSENT, hasAskConsent, setAskConsent } from '../lib/askConsent';
+import { FoldSafeArea } from './FoldAwareSplit';
 
 const colors = {
   bg: '#EEF3F6',
@@ -94,7 +96,7 @@ export function AskQuestionSheet({ visible, lessonId, lessonTitle, voiceOn, onCl
   /** The learner last asked out loud, so the mic reopens after each answer. */
   const voiceModeRef = useRef(false);
   const finalTranscriptRef = useRef('');
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
   const turnsRef = useRef<Turn[]>([]);
   turnsRef.current = turns;
 
@@ -370,127 +372,129 @@ export function AskQuestionSheet({ visible, lessonId, lessonTitle, voiceOn, onCl
   return (
     <Modal animationType="slide" onRequestClose={close} transparent visible={visible}>
       <Pressable accessibilityLabel="Close questions" onPress={close} style={styles.backdrop} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.sheetWrap}>
-        <View accessibilityViewIsModal style={styles.sheet}>
-          <View style={styles.header}>
-            <View style={styles.headerText}>
-              <Text accessibilityRole="header" style={styles.title}>
-                Ask your instructor
-              </Text>
-              <Text numberOfLines={1} style={styles.lessonName}>
-                {lessonTitle}
-              </Text>
-            </View>
-            <Pressable accessibilityRole="button" hitSlop={8} onPress={close} style={styles.secondary}>
-              <Text style={styles.secondaryText}>Close</Text>
-            </Pressable>
-          </View>
-          <Text style={styles.note}>
-            Answers are written by AI, using only this lesson. For anything about your own symptoms or care, contact your
-            care team.
-          </Text>
-
-          {consent === 'needed' ? (
-            <ScrollView contentContainerStyle={styles.turns}>
-              <View style={[styles.bubble, styles.instructorBubble, styles.consent]}>
-                <Text accessibilityRole="header" style={styles.consentTitle}>
-                  {ASK_CONSENT.title}
+      <FoldSafeArea>
+        <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.sheetWrap}>
+          <View accessibilityViewIsModal style={styles.sheet}>
+            <View style={styles.header}>
+              <View style={styles.headerText}>
+                <Text accessibilityRole="header" style={styles.title}>
+                  Ask your instructor
                 </Text>
-                {ASK_CONSENT.body.map((line) => (
-                  <Text key={line} style={styles.bubbleText}>
-                    {line}
+                <Text numberOfLines={1} style={styles.lessonName}>
+                  {lessonTitle}
+                </Text>
+              </View>
+              <Pressable accessibilityRole="button" hitSlop={8} onPress={close} style={styles.secondary}>
+                <Text style={styles.secondaryText}>Close</Text>
+              </Pressable>
+            </View>
+            <Text style={styles.note}>
+              Answers are written by AI, using only this lesson. For anything about your own symptoms or care, contact your
+              care team.
+            </Text>
+
+            {consent === 'needed' ? (
+              <ScrollView contentContainerStyle={styles.turns}>
+                <View style={[styles.bubble, styles.instructorBubble, styles.consent]}>
+                  <Text accessibilityRole="header" style={styles.consentTitle}>
+                    {ASK_CONSENT.title}
                   </Text>
-                ))}
-                <View style={styles.consentButtons}>
-                  <Pressable accessibilityRole="button" onPress={close} style={styles.secondary}>
-                    <Text style={styles.secondaryText}>{ASK_CONSENT.notNow}</Text>
-                  </Pressable>
-                  <Pressable accessibilityRole="button" onPress={allowAi} style={styles.primary}>
-                    <Text style={styles.primaryText}>{ASK_CONSENT.allow}</Text>
+                  {ASK_CONSENT.body.map((line) => (
+                    <Text key={line} style={styles.bubbleText}>
+                      {line}
+                    </Text>
+                  ))}
+                  <View style={styles.consentButtons}>
+                    <Pressable accessibilityRole="button" onPress={close} style={styles.secondary}>
+                      <Text style={styles.secondaryText}>{ASK_CONSENT.notNow}</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" onPress={allowAi} style={styles.primary}>
+                      <Text style={styles.primaryText}>{ASK_CONSENT.allow}</Text>
+                    </Pressable>
+                  </View>
+                </View>
+              </ScrollView>
+            ) : null}
+
+            {consent === 'granted' ? (
+              <>
+                <ScrollView ref={scrollRef} contentContainerStyle={styles.turns} keyboardShouldPersistTaps="handled">
+                  {turns.map((turn) => (
+                    <TurnView key={turn.id} turn={turn} />
+                  ))}
+                  {busy ? (
+                    <View style={[styles.bubble, styles.instructorBubble, styles.thinking]}>
+                      <ActivityIndicator color={colors.lagoon} />
+                      <Text style={styles.muted}>Thinking…</Text>
+                    </View>
+                  ) : null}
+                  {listening ? (
+                    <View accessibilityLiveRegion="polite" style={[styles.bubble, styles.learnerBubble]}>
+                      <Text style={styles.listeningLabel}>Listening…</Text>
+                      {heard ? <Text style={styles.bubbleText}>{heard}</Text> : null}
+                    </View>
+                  ) : null}
+                  {showSuggestions && !busy && !listening ? (
+                    <View style={styles.chips}>
+                      {suggestions.map((s) => (
+                        <Pressable accessibilityRole="button" key={s} onPress={() => void ask(s, false)} style={styles.chip}>
+                          <Text style={styles.chipText}>{s}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  ) : null}
+                </ScrollView>
+
+                {micError ? (
+                  <Text accessibilityLiveRegion="polite" style={styles.micError}>
+                    {micError}
+                  </Text>
+                ) : null}
+
+                <View style={styles.inputRow}>
+                  {micAvailable ? (
+                    <Pressable
+                      accessibilityHint={listening ? 'Stops listening and sends what you said.' : 'Ask your question out loud.'}
+                      accessibilityLabel={listening ? 'Stop listening' : 'Ask out loud'}
+                      accessibilityRole="button"
+                      accessibilityState={{ disabled: busy }}
+                      disabled={busy}
+                      onPress={() => (listening ? stopListening() : void startListening())}
+                      style={[styles.micButton, listening && styles.micButtonOn, busy && styles.disabled]}
+                    >
+                      <Text style={styles.micText}>{listening ? '■' : '🎤'}</Text>
+                    </Pressable>
+                  ) : null}
+                  <TextInput
+                    accessibilityLabel="Type your question about this lesson"
+                    editable={!busy && !listening}
+                    maxLength={MAX_QUESTION_LENGTH}
+                    multiline
+                    onChangeText={setDraft}
+                    placeholder="Type your question"
+                    placeholderTextColor={colors.muted}
+                    style={styles.input}
+                    textAlignVertical="top"
+                    value={draft}
+                  />
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityState={{ disabled: busy || !draft.trim() }}
+                    disabled={busy || !draft.trim()}
+                    onPress={() => void ask(draft, false)}
+                    style={[styles.primary, (busy || !draft.trim()) && styles.disabled]}
+                  >
+                    <Text style={styles.primaryText}>Ask</Text>
                   </Pressable>
                 </View>
-              </View>
-            </ScrollView>
-          ) : null}
-
-          {consent === 'granted' ? (
-            <>
-              <ScrollView ref={scrollRef} contentContainerStyle={styles.turns} keyboardShouldPersistTaps="handled">
-                {turns.map((turn) => (
-                  <TurnView key={turn.id} turn={turn} />
-                ))}
-                {busy ? (
-                  <View style={[styles.bubble, styles.instructorBubble, styles.thinking]}>
-                    <ActivityIndicator color={colors.lagoon} />
-                    <Text style={styles.muted}>Thinking…</Text>
-                  </View>
-                ) : null}
-                {listening ? (
-                  <View accessibilityLiveRegion="polite" style={[styles.bubble, styles.learnerBubble]}>
-                    <Text style={styles.listeningLabel}>Listening…</Text>
-                    {heard ? <Text style={styles.bubbleText}>{heard}</Text> : null}
-                  </View>
-                ) : null}
-                {showSuggestions && !busy && !listening ? (
-                  <View style={styles.chips}>
-                    {suggestions.map((s) => (
-                      <Pressable accessibilityRole="button" key={s} onPress={() => void ask(s, false)} style={styles.chip}>
-                        <Text style={styles.chipText}>{s}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                ) : null}
-              </ScrollView>
-
-              {micError ? (
-                <Text accessibilityLiveRegion="polite" style={styles.micError}>
-                  {micError}
-                </Text>
-              ) : null}
-
-              <View style={styles.inputRow}>
-                {micAvailable ? (
-                  <Pressable
-                    accessibilityHint={listening ? 'Stops listening and sends what you said.' : 'Ask your question out loud.'}
-                    accessibilityLabel={listening ? 'Stop listening' : 'Ask out loud'}
-                    accessibilityRole="button"
-                    accessibilityState={{ disabled: busy }}
-                    disabled={busy}
-                    onPress={() => (listening ? stopListening() : void startListening())}
-                    style={[styles.micButton, listening && styles.micButtonOn, busy && styles.disabled]}
-                  >
-                    <Text style={styles.micText}>{listening ? '■' : '🎤'}</Text>
-                  </Pressable>
-                ) : null}
-                <TextInput
-                  accessibilityLabel="Type your question about this lesson"
-                  editable={!busy && !listening}
-                  maxLength={MAX_QUESTION_LENGTH}
-                  multiline
-                  onChangeText={setDraft}
-                  placeholder="Type your question"
-                  placeholderTextColor={colors.muted}
-                  style={styles.input}
-                  textAlignVertical="top"
-                  value={draft}
-                />
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityState={{ disabled: busy || !draft.trim() }}
-                  disabled={busy || !draft.trim()}
-                  onPress={() => void ask(draft, false)}
-                  style={[styles.primary, (busy || !draft.trim()) && styles.disabled]}
-                >
-                  <Text style={styles.primaryText}>Ask</Text>
+                <Pressable accessibilityRole="button" hitSlop={8} onPress={turnOffAi} style={styles.turnOff}>
+                  <Text style={styles.turnOffText}>{ASK_CONSENT.turnOff}</Text>
                 </Pressable>
-              </View>
-              <Pressable accessibilityRole="button" hitSlop={8} onPress={turnOffAi} style={styles.turnOff}>
-                <Text style={styles.turnOffText}>{ASK_CONSENT.turnOff}</Text>
-              </Pressable>
-            </>
-          ) : null}
-        </View>
-      </KeyboardAvoidingView>
+              </>
+            ) : null}
+          </View>
+        </KeyboardAvoidingView>
+      </FoldSafeArea>
     </Modal>
   );
 }

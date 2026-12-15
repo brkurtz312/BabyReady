@@ -1,6 +1,7 @@
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import type { Lesson } from '../models/lesson';
+import { FoldSafeArea } from './FoldAwareSplit';
 
 /**
  * The lessons in the current module, opened from the class player's "Lessons"
@@ -43,74 +44,81 @@ export function LessonListSheet({
   return (
     <Modal animationType="slide" onRequestClose={onClose} transparent visible={visible}>
       <Pressable accessibilityLabel="Close the lesson list" onPress={onClose} style={styles.backdrop} />
-      <View accessibilityViewIsModal style={styles.sheet}>
-        <View style={styles.header}>
-          <View style={styles.headerText}>
-            <Text style={styles.kicker}>Lessons</Text>
-            <Text accessibilityRole="header" style={styles.title}>
-              {courseTitle}
-            </Text>
+      <FoldSafeArea contentStyle={styles.sheetRegion}>
+        <View accessibilityViewIsModal style={styles.sheet}>
+          <View style={styles.header}>
+            <View style={styles.headerText}>
+              <Text style={styles.kicker}>Lessons</Text>
+              <Text accessibilityRole="header" style={styles.title}>
+                {courseTitle}
+              </Text>
+            </View>
+            <Pressable accessibilityRole="button" hitSlop={8} onPress={onClose} style={styles.close}>
+              <Text style={styles.closeText}>Close</Text>
+            </Pressable>
           </View>
-          <Pressable accessibilityRole="button" hitSlop={8} onPress={onClose} style={styles.close}>
-            <Text style={styles.closeText}>Close</Text>
-          </Pressable>
+          <ScrollView contentContainerStyle={styles.list}>
+            {lessons.map((lesson, k) => {
+              const current = lesson.lessonId === currentLessonId;
+              const finished = done.has(lesson.lessonId);
+              const isLocked = locked.has(lesson.lessonId);
+              return (
+                <Pressable
+                  accessibilityHint={
+                    current
+                      ? 'This is the lesson you’re in.'
+                      : isLocked
+                        ? 'Part of the full class. Shows how to unlock it.'
+                        : 'Opens this lesson.'
+                  }
+                  accessibilityLabel={`Lesson ${lesson.order}, ${lesson.title}, about ${lesson.estimatedMinutes} minutes${finished ? ', finished' : ''}${isLocked ? ', locked' : ''}`}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: current }}
+                  key={lesson.lessonId}
+                  onPress={() => onPick(k)}
+                  style={[styles.row, current && styles.rowCurrent]}
+                  testID={`button-pick-lesson-${lesson.lessonId}`}
+                >
+                  <Text style={styles.number}>{lesson.order}</Text>
+                  <View style={styles.rowText}>
+                    <Text style={[styles.lessonTitle, current && styles.lessonTitleCurrent]}>{lesson.title}</Text>
+                    <Text style={styles.meta}>
+                      About {lesson.estimatedMinutes} minutes{current ? ' · You’re here' : ''}
+                      {isLocked ? ' · Full class' : ''}
+                    </Text>
+                  </View>
+                  {finished ? (
+                    <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.check}>
+                      ✓
+                    </Text>
+                  ) : isLocked ? (
+                    <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.lock}>
+                      🔒
+                    </Text>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
         </View>
-        <ScrollView contentContainerStyle={styles.list}>
-          {lessons.map((lesson, k) => {
-            const current = lesson.lessonId === currentLessonId;
-            const finished = done.has(lesson.lessonId);
-            const isLocked = locked.has(lesson.lessonId);
-            return (
-              <Pressable
-                accessibilityHint={
-                  current
-                    ? 'This is the lesson you’re in.'
-                    : isLocked
-                      ? 'Part of the full class. Shows how to unlock it.'
-                      : 'Opens this lesson.'
-                }
-                accessibilityLabel={`Lesson ${lesson.order}, ${lesson.title}, about ${lesson.estimatedMinutes} minutes${finished ? ', finished' : ''}${isLocked ? ', locked' : ''}`}
-                accessibilityRole="button"
-                accessibilityState={{ selected: current }}
-                key={lesson.lessonId}
-                onPress={() => onPick(k)}
-                style={[styles.row, current && styles.rowCurrent]}
-                testID={`button-pick-lesson-${lesson.lessonId}`}
-              >
-                <Text style={styles.number}>{lesson.order}</Text>
-                <View style={styles.rowText}>
-                  <Text style={[styles.lessonTitle, current && styles.lessonTitleCurrent]}>{lesson.title}</Text>
-                  <Text style={styles.meta}>
-                    About {lesson.estimatedMinutes} minutes{current ? ' · You’re here' : ''}
-                    {isLocked ? ' · Full class' : ''}
-                  </Text>
-                </View>
-                {finished ? (
-                  <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.check}>
-                    ✓
-                  </Text>
-                ) : isLocked ? (
-                  <Text accessibilityElementsHidden importantForAccessibility="no" style={styles.lock}>
-                    🔒
-                  </Text>
-                ) : null}
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-      </View>
+      </FoldSafeArea>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(29, 41, 64, 0.35)' },
+  backdrop: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, backgroundColor: 'rgba(29, 41, 64, 0.35)' },
+  // Bottom-anchored; on a half-open iPhone Duo this region is the half below the fold.
+  sheetRegion: { justifyContent: 'flex-end' },
   sheet: {
     backgroundColor: colors.surface,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
     maxHeight: '80%',
     paddingBottom: 24,
+    width: '100%',
+    maxWidth: 760,
+    alignSelf: 'center',
   },
   header: {
     alignItems: 'center',

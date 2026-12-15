@@ -11,9 +11,11 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import type { ScrollViewInstance } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AskQuestionSheet } from '../components/AskQuestionSheet';
+import { FoldAwareSplit } from '../components/FoldAwareSplit';
 import { animationFor } from '../components/LessonAnimations';
 import { LessonListSheet } from '../components/LessonListSheet';
 import { LessonVideo } from '../components/LessonVideo';
@@ -22,6 +24,7 @@ import { artworkFor } from '../content/artwork';
 import type { Course } from '../content/lessons';
 import { recommendedVideosFor, videoLinkHint, videoLinkWhere, type LibraryVideo } from '../content/videoLibrary';
 import { videoFor } from '../content/videos';
+import { useLearnerLayout } from '../lib/learnerLayout';
 import { NARRATION_RATE, pickNarrationVoice, splitSentences } from '../lib/narration';
 import { findClip, playClip, stopClip } from '../lib/narrator';
 import { BIRTH_READINESS_REFLECTION_MAX_LENGTH } from '../models/birthReadinessReflection';
@@ -56,6 +59,9 @@ const colors = {
   caption: '#1D2940',
   captionInk: '#F4F7FA',
 };
+
+/** Widest the slide column gets, so lines stay readable on the iPhone Duo inner display and iPad. */
+const STAGE_MAX_WIDTH = 760;
 
 /** Slides that move on by themselves once narration finishes. */
 const AUTO_ADVANCE_TYPES: Slide['type'][] = ['title', 'content', 'comparison', 'summary'];
@@ -174,6 +180,12 @@ export function ClassPlayerScreen({
 
   const [voiceOn, setVoiceOn] = useState(true);
   const [captionsOn, setCaptionsOn] = useState(true);
+  const { isTabletLayout: isWide, width: windowWidth } = useLearnerLayout();
+  // On wide screens, line the control bar up with the slide column (stage maxWidth 760, padding 16).
+  // Content width excludes the side insets (iPhone Duo's vertical bar takes 84 pt on one side).
+  const insets = useSafeAreaInsets();
+  const contentWidth = windowWidth - insets.left - insets.right;
+  const controlsInset = isWide ? { paddingHorizontal: Math.max(12, (contentWidth - STAGE_MAX_WIDTH) / 2 + 16) } : null;
   const [playing, setPlaying] = useState(false);
   const [sentenceIndex, setSentenceIndex] = useState(0);
   const [narrationDone, setNarrationDone] = useState(false);
@@ -185,7 +197,7 @@ export function ClassPlayerScreen({
   /** Bumped whenever speech is stopped, so callbacks from old speech are ignored. */
   const runRef = useRef(0);
   const advanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const stageRef = useRef<ScrollView>(null);
+  const stageRef = useRef<ScrollViewInstance>(null);
 
   const lesson = lessons[state.lessonIndex];
   const slide = state.mode === 'slides' ? lesson.slides[state.slideIndex] : null;
@@ -489,169 +501,184 @@ export function ClassPlayerScreen({
   return (
     <SafeAreaView style={[styles.safeArea, isSafety && styles.safeAreaSafety]}>
       <StatusBar style="dark" />
-      <View style={styles.agenda}>
-        <View style={styles.agendaTop}>
-          <Pressable
-            accessibilityLabel="Leave the class and go home"
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={onExit}
-            style={styles.homeButton}
-          >
-            <Text style={styles.homeButtonText}>‹ Home</Text>
-          </Pressable>
-          <Pressable
-            accessibilityHint="Shows every lesson in this module, so you can switch."
-            accessibilityLabel="Lessons"
-            accessibilityRole="button"
-            hitSlop={8}
-            onPress={openLessonList}
-            style={styles.lessonsButton}
-            testID="button-open-lesson-list"
-          >
-            <Text style={styles.homeButtonText}>☰ Lessons</Text>
-          </Pressable>
-          <Text numberOfLines={1} style={styles.agendaTitle}>
-            {lesson.title}
-          </Text>
-          <Pressable
-            accessibilityHint="Ask a question about this lesson."
-            accessibilityLabel="Ask a question"
-            accessibilityRole="button"
-            onPress={openAsk}
-            style={styles.askButton}
-          >
-            <Text style={styles.askButtonText}>Ask</Text>
-          </Pressable>
-        </View>
-        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.segments}>
-          {Array.from({ length: segmentCount }, (_, k) => (
-            <View
-              key={k}
-              style={[styles.segment, k < position && styles.segmentDone, k === position && styles.segmentNow]}
-            />
-          ))}
-        </View>
-      </View>
+      {/* Half-open iPhone Duo: lesson above (or left of) the fold, captions and controls on the other side. */}
+      <FoldAwareSplit
+        primary={
+          <>
+            <View style={styles.agenda}>
+              <View style={styles.agendaTop}>
+                <Pressable
+                  accessibilityLabel="Leave the class and go home"
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={onExit}
+                  style={styles.homeButton}
+                >
+                  <Text style={styles.homeButtonText}>‹ Home</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityHint="Shows every lesson in this module, so you can switch."
+                  accessibilityLabel="Lessons"
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  onPress={openLessonList}
+                  style={styles.lessonsButton}
+                  testID="button-open-lesson-list"
+                >
+                  <Text style={styles.homeButtonText}>☰ Lessons</Text>
+                </Pressable>
+                <Text numberOfLines={1} style={styles.agendaTitle}>
+                  {lesson.title}
+                </Text>
+                <Pressable
+                  accessibilityHint="Ask a question about this lesson."
+                  accessibilityLabel="Ask a question"
+                  accessibilityRole="button"
+                  onPress={openAsk}
+                  style={styles.askButton}
+                >
+                  <Text style={styles.askButtonText}>Ask</Text>
+                </Pressable>
+              </View>
+              <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.segments}>
+                {Array.from({ length: segmentCount }, (_, k) => (
+                  <View
+                    key={k}
+                    style={[styles.segment, k < position && styles.segmentDone, k === position && styles.segmentNow]}
+                  />
+                ))}
+              </View>
+            </View>
 
-      <ScrollView ref={stageRef} contentContainerStyle={styles.stage} keyboardShouldPersistTaps="handled">
-        {state.mode === 'intro' ? (
-          <IntroSlide
-            completedLessonIds={completedLessonIds}
-            courseTitle={courseTitle}
-            lesson={lesson}
-            lessons={lessons}
-            lockedLessonIds={lockedLessonIds}
-            onPickLesson={loadLesson}
-          />
-        ) : null}
-        {slide ? (
-          <SlideView
-            answer={state.answer}
-            lesson={lesson}
-            onAnswer={answerQuestion}
-            onVideoPlay={onVideoPlay}
-            userId={userId}
-            slide={slide}
-            sourcesById={sourcesById}
-          />
-        ) : null}
-        {quizQuestion ? (
-          <View style={styles.slide}>
-            <Text style={styles.badge}>
-              Review {state.quizIndex + 1} of {lesson.reviewQuiz.length}
-            </Text>
-            <QuestionBlock answer={state.answer} onAnswer={(k) => answerQuestion(quizQuestion, k)} question={quizQuestion} />
-          </View>
-        ) : null}
-        {state.mode === 'done' ? (
-          <View style={[styles.slide, styles.centered]}>
-            <Text style={styles.kicker}>Lesson complete</Text>
-            <Text style={styles.result}>
-              {state.score}/{lesson.reviewQuiz.length}
-            </Text>
-            <Text style={[styles.heading, styles.centerText]}>Nice work finishing {lesson.title}</Text>
-            {nextLesson ? null : (
-              <Text style={[styles.body, styles.centerText]}>You’ve finished every lesson in this module.</Text>
-            )}
-            <View style={styles.finishButtons}>
-              {nextLesson ? (
-                <Pressable accessibilityRole="button" onPress={goNext} style={styles.finishPrimary} testID="button-finish-next-lesson">
-                  <Text style={styles.finishPrimaryText}>Next lesson: {nextLesson.title}</Text>
-                </Pressable>
-              ) : nextCourseTitle && onStartNextCourse ? (
-                <Pressable accessibilityRole="button" onPress={startNextCourse} style={styles.finishPrimary} testID="button-finish-next-module">
-                  <Text style={styles.finishPrimaryText}>Start the next module: {nextCourseTitle}</Text>
-                </Pressable>
+            <ScrollView ref={stageRef} contentContainerStyle={styles.stage} keyboardShouldPersistTaps="handled">
+              {state.mode === 'intro' ? (
+                <IntroSlide
+                  completedLessonIds={completedLessonIds}
+                  courseTitle={courseTitle}
+                  lesson={lesson}
+                  lessons={lessons}
+                  lockedLessonIds={lockedLessonIds}
+                  onPickLesson={loadLesson}
+                />
               ) : null}
-              <Pressable accessibilityRole="button" onPress={goHome} style={styles.finishSecondary} testID="button-finish-home">
-                <Text style={styles.finishSecondaryText}>Back to home</Text>
+              {slide ? (
+                <SlideView
+                  answer={state.answer}
+                  lesson={lesson}
+                  onAnswer={answerQuestion}
+                  onVideoPlay={onVideoPlay}
+                  userId={userId}
+                  slide={slide}
+                  sourcesById={sourcesById}
+                />
+              ) : null}
+              {quizQuestion ? (
+                <View style={styles.slide}>
+                  <Text style={styles.badge}>
+                    Review {state.quizIndex + 1} of {lesson.reviewQuiz.length}
+                  </Text>
+                  <QuestionBlock answer={state.answer} onAnswer={(k) => answerQuestion(quizQuestion, k)} question={quizQuestion} />
+                </View>
+              ) : null}
+              {state.mode === 'done' ? (
+                <View style={[styles.slide, styles.centered]}>
+                  <Text style={styles.kicker}>Lesson complete</Text>
+                  <Text style={styles.result}>
+                    {state.score}/{lesson.reviewQuiz.length}
+                  </Text>
+                  <Text style={[styles.heading, styles.centerText]}>Nice work finishing {lesson.title}</Text>
+                  {nextLesson ? null : (
+                    <Text style={[styles.body, styles.centerText]}>You’ve finished every lesson in this module.</Text>
+                  )}
+                  <View style={styles.finishButtons}>
+                    {nextLesson ? (
+                      <Pressable accessibilityRole="button" onPress={goNext} style={styles.finishPrimary} testID="button-finish-next-lesson">
+                        <Text style={styles.finishPrimaryText}>Next lesson: {nextLesson.title}</Text>
+                      </Pressable>
+                    ) : nextCourseTitle && onStartNextCourse ? (
+                      <Pressable accessibilityRole="button" onPress={startNextCourse} style={styles.finishPrimary} testID="button-finish-next-module">
+                        <Text style={styles.finishPrimaryText}>Start the next module: {nextCourseTitle}</Text>
+                      </Pressable>
+                    ) : null}
+                    <Pressable accessibilityRole="button" onPress={goHome} style={styles.finishSecondary} testID="button-finish-home">
+                      <Text style={styles.finishSecondaryText}>Back to home</Text>
+                    </Pressable>
+                    <Pressable accessibilityRole="button" hitSlop={6} onPress={replayLesson} testID="button-finish-replay">
+                      <Text style={styles.finishLink}>Replay this lesson</Text>
+                    </Pressable>
+                  </View>
+                  {lesson.slides.some((s) => s.type === 'reflection') ? (
+                    <Pressable
+                      accessibilityHint="Shows your saved reflection answers and care-team questions."
+                      accessibilityRole="button"
+                      onPress={onOpenBrief}
+                      style={styles.briefButton}
+                    >
+                      <Text style={styles.briefButtonText}>See your Birth Readiness Brief</Text>
+                    </Pressable>
+                  ) : null}
+                  <WatchMore key={lesson.lessonId} videos={recommendedVideosFor(lesson.lessonId)} />
+                </View>
+              ) : null}
+            </ScrollView>
+          </>
+        }
+        secondary={(pose) => (
+          <>
+            {showCaption ? (
+              <View
+                accessibilityLiveRegion="polite"
+                style={[styles.caption, pose !== 'flat' && styles.captionFolded]}
+              >
+                {playing ? (
+                  <Text style={[styles.captionText, pose !== 'flat' && styles.captionTextFolded]}>
+                    {sentences[sentenceIndex]}
+                  </Text>
+                ) : (
+                  <ScrollView style={pose === 'flat' ? styles.captionScroll : styles.captionScrollFolded}>
+                    <Text style={[styles.captionText, styles.captionStatic]}>{narration}</Text>
+                  </ScrollView>
+                )}
+              </View>
+            ) : null}
+
+            <View style={[styles.controls, controlsInset]}>
+              <ControlButton disabled={backDisabled} label="Back" onPress={goBack} accessibilityLabel="Previous slide" />
+              <ControlButton
+                accessibilityLabel={voiceOn ? 'Mute narration' : 'Turn narration on'}
+                label={voiceOn ? 'Voice' : 'Muted'}
+                onPress={toggleVoice}
+                pressed={voiceOn}
+              />
+              <Pressable
+                accessibilityLabel={playing ? 'Pause narration' : 'Play narration'}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: playDisabled }}
+                disabled={playDisabled}
+                onPress={togglePlay}
+                style={[styles.playButton, playDisabled && styles.disabled]}
+              >
+                <Text style={styles.playButtonText}>{playing ? '❚❚' : '▶'}</Text>
               </Pressable>
-              <Pressable accessibilityRole="button" hitSlop={6} onPress={replayLesson} testID="button-finish-replay">
-                <Text style={styles.finishLink}>Replay this lesson</Text>
+              <ControlButton
+                accessibilityLabel={captionsOn ? 'Hide captions' : 'Show captions'}
+                label="CC"
+                onPress={() => setCaptionsOn(!captionsOn)}
+                pressed={captionsOn}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: nextDisabled }}
+                disabled={nextDisabled}
+                onPress={goNext}
+                style={[styles.nextButton, isSafety && styles.nextButtonSafety, nextDisabled && styles.disabled]}
+              >
+                <Text style={styles.nextButtonText}>{nextLabel}</Text>
               </Pressable>
             </View>
-            {lesson.slides.some((s) => s.type === 'reflection') ? (
-              <Pressable
-                accessibilityHint="Shows your saved reflection answers and care-team questions."
-                accessibilityRole="button"
-                onPress={onOpenBrief}
-                style={styles.briefButton}
-              >
-                <Text style={styles.briefButtonText}>See your Birth Readiness Brief</Text>
-              </Pressable>
-            ) : null}
-            <WatchMore key={lesson.lessonId} videos={recommendedVideosFor(lesson.lessonId)} />
-          </View>
-        ) : null}
-      </ScrollView>
-
-      {showCaption ? (
-        <View accessibilityLiveRegion="polite" style={styles.caption}>
-          {playing ? (
-            <Text style={styles.captionText}>{sentences[sentenceIndex]}</Text>
-          ) : (
-            <ScrollView style={styles.captionScroll}>
-              <Text style={[styles.captionText, styles.captionStatic]}>{narration}</Text>
-            </ScrollView>
-          )}
-        </View>
-      ) : null}
-
-      <View style={styles.controls}>
-        <ControlButton disabled={backDisabled} label="Back" onPress={goBack} accessibilityLabel="Previous slide" />
-        <ControlButton
-          accessibilityLabel={voiceOn ? 'Mute narration' : 'Turn narration on'}
-          label={voiceOn ? 'Voice' : 'Muted'}
-          onPress={toggleVoice}
-          pressed={voiceOn}
-        />
-        <Pressable
-          accessibilityLabel={playing ? 'Pause narration' : 'Play narration'}
-          accessibilityRole="button"
-          accessibilityState={{ disabled: playDisabled }}
-          disabled={playDisabled}
-          onPress={togglePlay}
-          style={[styles.playButton, playDisabled && styles.disabled]}
-        >
-          <Text style={styles.playButtonText}>{playing ? '❚❚' : '▶'}</Text>
-        </Pressable>
-        <ControlButton
-          accessibilityLabel={captionsOn ? 'Hide captions' : 'Show captions'}
-          label="CC"
-          onPress={() => setCaptionsOn(!captionsOn)}
-          pressed={captionsOn}
-        />
-        <Pressable
-          accessibilityRole="button"
-          accessibilityState={{ disabled: nextDisabled }}
-          disabled={nextDisabled}
-          onPress={goNext}
-          style={[styles.nextButton, isSafety && styles.nextButtonSafety, nextDisabled && styles.disabled]}
-        >
-          <Text style={styles.nextButtonText}>{nextLabel}</Text>
-        </Pressable>
-      </View>
+          </>
+        )}
+      />
       <AskQuestionSheet
         lessonId={lesson.lessonId}
         lessonTitle={lesson.title}
@@ -1142,7 +1169,7 @@ const styles = StyleSheet.create({
   segment: { flex: 1, height: 5, borderRadius: 3, backgroundColor: colors.line },
   segmentDone: { backgroundColor: colors.lagoon },
   segmentNow: { backgroundColor: colors.marigold },
-  stage: { padding: 16, paddingBottom: 24, flexGrow: 1, width: '100%', maxWidth: 760, alignSelf: 'center' },
+  stage: { padding: 16, paddingBottom: 24, flexGrow: 1, width: '100%', maxWidth: STAGE_MAX_WIDTH, alignSelf: 'center' },
   slide: { backgroundColor: colors.surface, borderRadius: 20, padding: 20, gap: 14 },
   centered: { alignItems: 'center', justifyContent: 'center', minHeight: 320 },
   centerText: { textAlign: 'center' },
@@ -1296,6 +1323,10 @@ const styles = StyleSheet.create({
   result: { color: colors.lagoon, fontSize: 56, fontWeight: '800' },
   caption: { backgroundColor: colors.caption, paddingHorizontal: 18, paddingVertical: 12 },
   captionScroll: { maxHeight: 110 },
+  // Half-open iPhone Duo: the caption fills the flat half so it can be read from across a table.
+  captionFolded: { flex: 1, justifyContent: 'center', paddingHorizontal: 28 },
+  captionScrollFolded: { flex: 1 },
+  captionTextFolded: { fontSize: 24, lineHeight: 34 },
   captionText: { color: colors.captionInk, fontSize: 18, lineHeight: 26, textAlign: 'center' },
   captionStatic: { fontSize: 15, lineHeight: 22, textAlign: 'left', opacity: 0.9 },
   controls: {

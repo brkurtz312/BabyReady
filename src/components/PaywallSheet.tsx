@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { appStoreUrl, playStoreUrl } from '../config/env';
+import { FoldSafeArea } from './FoldAwareSplit';
 
 import type { FullClassAccess } from '../hooks/useFullClassAccess';
 
@@ -64,7 +65,7 @@ export function PaywallSheet({ visible, access, onClose }: PaywallSheetProps) {
 
   return (
     <Modal animationType="fade" onRequestClose={close} transparent visible={visible}>
-      <View style={styles.backdrop}>
+      <FoldSafeArea contentStyle={styles.backdrop} style={styles.scrim}>
         <View accessibilityViewIsModal style={styles.sheet}>
           {!access.canBuy ? (
             <>
@@ -183,15 +184,15 @@ export function PaywallSheet({ visible, access, onClose }: PaywallSheetProps) {
             </>
           ) : null}
         </View>
-      </View>
+      </FoldSafeArea>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
+  scrim: { backgroundColor: 'rgba(40, 37, 29, 0.45)' },
   backdrop: {
     alignItems: 'center',
-    backgroundColor: 'rgba(40, 37, 29, 0.45)',
     flex: 1,
     justifyContent: 'center',
     padding: 20,
