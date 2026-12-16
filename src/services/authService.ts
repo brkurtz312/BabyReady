@@ -167,6 +167,13 @@ export type SocialProvider = 'apple.com' | 'google.com';
 export async function signInWithProviderCredential(
   provider: SocialProvider,
   credential: AuthCredential,
+  /**
+   * Gets a new credential for the retry. Needed for Apple: Firebase accepts each Apple
+   * ID token and nonce only once, and the failed link attempt has already used it, so a
+   * retry with the same credential fails as a duplicate (auth/missing-or-invalid-nonce).
+   * Google ID tokens can be reused, so Google leaves this out.
+   */
+  freshCredential?: () => Promise<AuthCredential>,
 ): Promise<AccountResult> {
   const firebaseAuth = requireAuth();
   const current = firebaseAuth.currentUser;
@@ -182,12 +189,12 @@ export async function signInWithProviderCredential(
         // Firebase reports this as credential-already-in-use, or, with email enumeration
         // protection on, as email-already-in-use; both mean "use the existing account".
         if (!(error instanceof FirebaseError) || !EXISTING_ACCOUNT_CODES.has(error.code)) throw error;
-        // Retry with the original credential, not credentialFromError(): the copy Firebase
-        // attaches to the error has no raw nonce, so Apple sign-in fails with
-        // auth/missing-or-invalid-nonce. If the email belongs to an account that signs in
-        // another way (e.g. Google), this throws account-exists-with-different-credential,
-        // which gets its own message below.
-        const signedIn = await signInWithCredential(firebaseAuth, credential);
+        // Sign in with a fresh credential (Apple) or the original one (Google), never
+        // credentialFromError(): that copy has no raw nonce. If the email belongs to an
+        // account that signs in another way (e.g. Google), this throws
+        // account-exists-with-different-credential, which gets its own message below.
+        const retry = freshCredential ? await freshCredential() : credential;
+        const signedIn = await signInWithCredential(firebaseAuth, retry);
         provisionProfileInBackground(signedIn.user);
         return { ok: true };
       }
@@ -196,6 +203,9 @@ export async function signInWithProviderCredential(
     provisionProfileInBackground(signedIn.user);
     return { ok: true };
   } catch (error) {
+    // A failure inside freshCredential (the person closed the second Apple sheet, say) isn't
+    // a Firebase error: hand it back so the caller treats it like any Apple sheet result.
+    if (freshCredential && !(error instanceof FirebaseError)) throw error;
     const code = errorCode(error);
     // The code helps support pin down failures; people see it in small print after the message.
     return { ok: false, message: withCode(providerErrorMessage(code, provider), code) };

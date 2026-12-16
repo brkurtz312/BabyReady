@@ -6,7 +6,7 @@ import {
   isSuccessResponse,
   statusCodes,
 } from '@react-native-google-signin/google-signin';
-import { GoogleAuthProvider, OAuthProvider, revokeAccessToken, type User } from 'firebase/auth';
+import { GoogleAuthProvider, OAuthProvider, revokeAccessToken, type AuthCredential, type User } from 'firebase/auth';
 import { Platform } from 'react-native';
 
 import { googleClientIds } from '../config/env';
@@ -50,22 +50,34 @@ async function makeNonce(): Promise<{ raw: string; hashed: string }> {
   return { raw, hashed };
 }
 
+class AppleTokenMissing extends Error {}
+
+/**
+ * Shows the Apple sheet and returns a Firebase credential with its own new nonce.
+ * Each credential can be used with Firebase only once.
+ */
+async function appleCredential(withScopes: boolean): Promise<AuthCredential> {
+  const nonce = await makeNonce();
+  const apple = await AppleAuthentication.signInAsync({
+    requestedScopes: withScopes
+      ? [AppleAuthentication.AppleAuthenticationScope.EMAIL, AppleAuthentication.AppleAuthenticationScope.FULL_NAME]
+      : [],
+    nonce: nonce.hashed,
+  });
+  if (!apple.identityToken) throw new AppleTokenMissing();
+  return new OAuthProvider('apple.com').credential({ idToken: apple.identityToken, rawNonce: nonce.raw });
+}
+
 export async function signInWithApple(): Promise<SocialResult> {
   try {
-    const nonce = await makeNonce();
-    const apple = await AppleAuthentication.signInAsync({
-      requestedScopes: [
-        AppleAuthentication.AppleAuthenticationScope.EMAIL,
-        AppleAuthentication.AppleAuthenticationScope.FULL_NAME,
-      ],
-      nonce: nonce.hashed,
-    });
-    if (!apple.identityToken) {
+    const credential = await appleCredential(true);
+    // If this Apple ID already has a BabyReady account, the app asks Apple once more
+    // (a second Face ID) for a fresh credential to sign in to it with.
+    return await signInWithProviderCredential('apple.com', credential, () => appleCredential(false));
+  } catch (error) {
+    if (error instanceof AppleTokenMissing) {
       return { ok: false, message: 'Apple didn’t confirm your sign-in. Try again.' };
     }
-    const credential = new OAuthProvider('apple.com').credential({ idToken: apple.identityToken, rawNonce: nonce.raw });
-    return signInWithProviderCredential('apple.com', credential);
-  } catch (error) {
     const code = typeof error === 'object' && error && 'code' in error ? String(error.code) : undefined;
     if (code === 'ERR_REQUEST_CANCELED') return CANCELLED;
     return { ok: false, message: withCode('Apple sign-in didn’t finish. Try again in a moment.', code ?? 'apple') };
