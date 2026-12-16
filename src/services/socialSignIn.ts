@@ -11,7 +11,7 @@ import { Platform } from 'react-native';
 
 import { googleClientIds } from '../config/env';
 import { requireAuth } from '../lib/firebase';
-import { signInWithProviderCredential, type AccountResult } from './authService';
+import { signInWithProviderCredential, withCode, type AccountResult } from './authService';
 
 /**
  * Sign in with Apple (iPhone) and Google (iPhone and Android), native.
@@ -66,8 +66,9 @@ export async function signInWithApple(): Promise<SocialResult> {
     const credential = new OAuthProvider('apple.com').credential({ idToken: apple.identityToken, rawNonce: nonce.raw });
     return signInWithProviderCredential('apple.com', credential);
   } catch (error) {
-    if (typeof error === 'object' && error && 'code' in error && error.code === 'ERR_REQUEST_CANCELED') return CANCELLED;
-    return { ok: false, message: 'You couldn’t be signed in with Apple just now. Try again in a moment.' };
+    const code = typeof error === 'object' && error && 'code' in error ? String(error.code) : undefined;
+    if (code === 'ERR_REQUEST_CANCELED') return CANCELLED;
+    return { ok: false, message: withCode('Apple sign-in didn’t finish. Try again in a moment.', code ?? 'apple') };
   }
 }
 
@@ -87,7 +88,8 @@ export async function signInWithGoogle(): Promise<SocialResult> {
         return { ok: false, message: 'Google sign-in needs Google Play services on this phone. You can use email instead.' };
       }
     }
-    return { ok: false, message: 'You couldn’t be signed in with Google just now. Try again in a moment.' };
+    const code = isErrorWithCode(error) ? String(error.code) : undefined;
+    return { ok: false, message: withCode('Google sign-in didn’t finish. Try again in a moment.', code ?? 'google') };
   }
 }
 

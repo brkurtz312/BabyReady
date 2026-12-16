@@ -195,8 +195,15 @@ export async function signInWithProviderCredential(
     provisionProfileInBackground(signedIn.user);
     return { ok: true };
   } catch (error) {
-    return { ok: false, message: providerErrorMessage(errorCode(error), provider) };
+    const code = errorCode(error);
+    // The code helps support pin down failures; people see it in small print after the message.
+    return { ok: false, message: withCode(providerErrorMessage(code, provider), code) };
   }
+}
+
+/** Adds an error code in brackets, e.g. "… Try again in a moment. (auth/invalid-credential)". */
+export function withCode(message: string, code: string | undefined): string {
+  return code ? `${message} (${code})` : message;
 }
 
 function providerErrorMessage(code: string | undefined, provider: SocialProvider): string {
