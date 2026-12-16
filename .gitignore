@@ -17,6 +17,11 @@ narration-drafts/
 web-build/
 expo-env.d.ts
 
+# Built app files (downloaded test builds); EAS Build also skips these, keeping uploads small
+*.apk
+*.aab
+*.ipa
+
 # Native
 .kotlin/
 *.orig.*
