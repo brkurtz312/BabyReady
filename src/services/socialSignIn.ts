@@ -56,7 +56,7 @@ class AppleTokenMissing extends Error {}
  * Shows the Apple sheet and returns a Firebase credential with its own new nonce.
  * Each credential can be used with Firebase only once.
  */
-async function appleCredential(withScopes: boolean): Promise<AuthCredential> {
+async function appleCredential(withScopes: boolean): Promise<{ credential: AuthCredential; returning: boolean }> {
   const nonce = await makeNonce();
   const apple = await AppleAuthentication.signInAsync({
     requestedScopes: withScopes
@@ -65,15 +65,27 @@ async function appleCredential(withScopes: boolean): Promise<AuthCredential> {
     nonce: nonce.hashed,
   });
   if (!apple.identityToken) throw new AppleTokenMissing();
-  return new OAuthProvider('apple.com').credential({ idToken: apple.identityToken, rawNonce: nonce.raw });
+  // Apple returns email and name only the first time someone signs in to this app.
+  const name = apple.fullName;
+  const sharedDetails = Boolean(apple.email || name?.givenName || name?.familyName || name?.nickname);
+  return {
+    credential: new OAuthProvider('apple.com').credential({ idToken: apple.identityToken, rawNonce: nonce.raw }),
+    returning: withScopes && !sharedDetails,
+  };
 }
 
 export async function signInWithApple(): Promise<SocialResult> {
   try {
-    const credential = await appleCredential(true);
-    // If this Apple ID already has a BabyReady account, the app asks Apple once more
-    // (a second Face ID) for a fresh credential to sign in to it with.
-    return await signInWithProviderCredential('apple.com', credential, () => appleCredential(false));
+    const { credential, returning } = await appleCredential(true);
+    // Someone who has used Sign in with Apple with BabyReady before signs straight in.
+    // Otherwise the app attaches Apple to the guest; if that finds an existing account
+    // after all, it asks Apple once more (a second Face ID) for a fresh credential.
+    return await signInWithProviderCredential(
+      'apple.com',
+      credential,
+      async () => (await appleCredential(false)).credential,
+      !returning,
+    );
   } catch (error) {
     if (error instanceof AppleTokenMissing) {
       return { ok: false, message: 'Apple didn’t confirm your sign-in. Try again.' };

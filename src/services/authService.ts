@@ -174,11 +174,18 @@ export async function signInWithProviderCredential(
    * Google ID tokens can be reused, so Google leaves this out.
    */
   freshCredential?: () => Promise<AuthCredential>,
+  /**
+   * False when the provider says this person has signed in to BabyReady before (Apple only
+   * shares name and email on the first sign-in). Then the app signs straight in to their
+   * account instead of first trying to attach the provider to the guest, which would fail
+   * and need a second Apple sheet.
+   */
+  linkGuest = true,
 ): Promise<AccountResult> {
   const firebaseAuth = requireAuth();
   const current = firebaseAuth.currentUser;
   try {
-    if (current?.isAnonymous) {
+    if (current?.isAnonymous && linkGuest) {
       try {
         const linked = await linkWithCredential(current, credential);
         announce?.({ status: 'ready', user: linked.user, error: null });
