@@ -40,10 +40,16 @@ export async function signInWithGoogle(): Promise<SocialResult> {
         refreshAuthState();
         return { ok: true };
       } catch (error) {
-        if (!(error instanceof FirebaseError) || error.code !== 'auth/credential-already-in-use') throw error;
+        // The Google account already has a BabyReady account (reported either way): sign in to it.
+        if (
+          !(error instanceof FirebaseError) ||
+          (error.code !== 'auth/credential-already-in-use' && error.code !== 'auth/email-already-in-use')
+        ) {
+          throw error;
+        }
         const existing = GoogleAuthProvider.credentialFromError(error);
-        if (!existing) throw error;
-        await signInWithCredential(auth, existing);
+        if (existing) await signInWithCredential(auth, existing);
+        else await signInWithPopup(auth, provider);
         return { ok: true };
       }
     }

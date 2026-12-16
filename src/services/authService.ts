@@ -153,6 +153,9 @@ export async function signInToAccount(email: string, password: string): Promise<
   }
 }
 
+/** Link errors that mean the Apple or Google account already belongs to another BabyReady account. */
+const EXISTING_ACCOUNT_CODES = new Set(['auth/credential-already-in-use', 'auth/email-already-in-use']);
+
 /** A sign-in provider other than email: 'apple.com' or 'google.com'. */
 export type SocialProvider = 'apple.com' | 'google.com';
 
@@ -177,8 +180,10 @@ export async function signInWithProviderCredential(
         provisionProfileInBackground(linked.user);
         return { ok: true };
       } catch (error) {
-        if (errorCode(error) !== 'auth/credential-already-in-use' || !(error instanceof FirebaseError)) throw error;
         // This Apple or Google account already has a BabyReady account: sign in to it.
+        // Firebase reports this as credential-already-in-use, or, with email enumeration
+        // protection on, as email-already-in-use; both mean "use the existing account".
+        if (!(error instanceof FirebaseError) || !EXISTING_ACCOUNT_CODES.has(error.code)) throw error;
         const existing =
           (provider === 'google.com' ? GoogleAuthProvider : OAuthProvider).credentialFromError(error) ?? credential;
         const signedIn = await signInWithCredential(firebaseAuth, existing);
