@@ -1,8 +1,6 @@
 import { FirebaseError } from 'firebase/app';
 import {
   EmailAuthProvider,
-  GoogleAuthProvider,
-  OAuthProvider,
   createUserWithEmailAndPassword,
   linkWithCredential,
   signInWithCredential,
@@ -184,9 +182,12 @@ export async function signInWithProviderCredential(
         // Firebase reports this as credential-already-in-use, or, with email enumeration
         // protection on, as email-already-in-use; both mean "use the existing account".
         if (!(error instanceof FirebaseError) || !EXISTING_ACCOUNT_CODES.has(error.code)) throw error;
-        const existing =
-          (provider === 'google.com' ? GoogleAuthProvider : OAuthProvider).credentialFromError(error) ?? credential;
-        const signedIn = await signInWithCredential(firebaseAuth, existing);
+        // Retry with the original credential, not credentialFromError(): the copy Firebase
+        // attaches to the error has no raw nonce, so Apple sign-in fails with
+        // auth/missing-or-invalid-nonce. If the email belongs to an account that signs in
+        // another way (e.g. Google), this throws account-exists-with-different-credential,
+        // which gets its own message below.
+        const signedIn = await signInWithCredential(firebaseAuth, credential);
         provisionProfileInBackground(signedIn.user);
         return { ok: true };
       }
@@ -211,7 +212,9 @@ function providerErrorMessage(code: string | undefined, provider: SocialProvider
   switch (code) {
     case 'auth/account-exists-with-different-credential':
     case 'auth/email-already-in-use':
-      return `There’s already a BabyReady account with this email. Sign in with your email and password instead.`;
+      return `There’s already a BabyReady account with this email that signs in another way. Use the way you signed up, such as ${
+        provider === 'apple.com' ? 'Google' : 'Apple'
+      } or your email and password.`;
     case 'auth/operation-not-allowed':
       return `Sign in with ${name} isn’t available just now. You can use email instead.`;
     case 'auth/network-request-failed':

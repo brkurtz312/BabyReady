@@ -62,7 +62,11 @@ export async function signInWithGoogle(): Promise<SocialResult> {
         return { ok: false, message: 'Your browser blocked the Google window. Allow pop-ups for this site and try again.' };
       }
       if (error.code === 'auth/account-exists-with-different-credential') {
-        return { ok: false, message: 'There’s already a BabyReady account with this email. Sign in with your email and password instead.' };
+        return {
+          ok: false,
+          message:
+            'There’s already a BabyReady account with this email that signs in another way. Use the way you signed up, such as Apple or your email and password.',
+        };
       }
     }
     return { ok: false, message: FAILED };
